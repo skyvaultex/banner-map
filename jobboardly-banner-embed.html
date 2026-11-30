@@ -1,511 +1,510 @@
 <style>
-    .pt-compact-banner {
-      color-scheme: dark;
-      --ptc-blue: #1B397E;
-      --ptc-navy: #17316C;
-      --ptc-yellow: #EAB828;
-      --ptc-map-yellow: #F0C14B;
-      --ptc-white: #FFFFFF;
-      --ptc-muted: #DCE5F5;
-      --ptc-content-width: 1440px;
-    }
+  .pt-compact-banner {
+    color-scheme: dark;
+    --ptc-blue: #1B397E;
+    --ptc-navy: #17316C;
+    --ptc-yellow: #EAB828;
+    --ptc-map-yellow: #F0C14B;
+    --ptc-white: #FFFFFF;
+    --ptc-muted: #DCE5F5;
+    --ptc-content-width: 1440px;
+  }
 
-    .pt-compact-banner,
-    .pt-compact-banner * {
-      box-sizing: border-box;
-    }
+  .pt-compact-banner,
+  .pt-compact-banner * {
+    box-sizing: border-box;
+  }
 
-    .pt-compact-banner {
-      margin: 0;
-      background: var(--ptc-blue);
-      color: var(--ptc-white);
-      font-family: Arial, Helvetica, sans-serif;
-    }
+  .pt-compact-banner {
+    margin: 0;
+    background: var(--ptc-blue);
+    color: var(--ptc-white);
+    font-family: Arial, Helvetica, sans-serif;
+  }
 
-    .pt-compact-banner a {
-      color: inherit;
+  .pt-compact-banner a {
+    color: inherit;
+  }
+
+  .pt-compact-banner .site-header {
+    width: min(100% - 64px, var(--ptc-content-width));
+    min-height: 84px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 28px;
+  }
+
+  .pt-compact-banner .brand {
+    display: inline-flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    min-height: 54px;
+    border-radius: 8px;
+    background: var(--ptc-yellow);
+    color: var(--ptc-blue);
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1.15;
+    text-decoration: none;
+  }
+
+  .pt-compact-banner .brand span+span {
+    margin-top: 3px;
+    padding-top: 3px;
+    border-top: 1px solid currentColor;
+  }
+
+  .pt-compact-banner .site-nav {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px 26px;
+  }
+
+  .pt-compact-banner .site-nav a {
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .pt-compact-banner .site-nav a:hover,
+  .pt-compact-banner .site-nav a:focus-visible {
+    color: var(--ptc-yellow);
+  }
+
+  .pt-compact-banner .site-nav .post-jobs {
+    padding: 12px 17px;
+    border-radius: 7px;
+    background: var(--ptc-yellow);
+    color: var(--ptc-blue);
+  }
+
+  .pt-compact-banner .site-nav .post-jobs:hover,
+  .pt-compact-banner .site-nav .post-jobs:focus-visible {
+    background: var(--ptc-white);
+    color: var(--ptc-blue);
+  }
+
+  .pt-compact-banner .hero {
+    min-height: 100vh;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse at 82% 55%, rgba(35, 75, 145, .5), transparent 49%),
+      linear-gradient(115deg, #173779 0%, var(--ptc-blue) 58%, #12316D 100%);
+  }
+
+  .pt-compact-banner .hero-inner {
+    width: min(100% - 64px, var(--ptc-content-width));
+    min-height: 100vh;
+    margin: 0 auto;
+    padding: 46px 0 56px;
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    align-items: center;
+    gap: clamp(32px, 5vw, 78px);
+  }
+
+  .pt-compact-banner .hero-copy {
+    position: relative;
+    min-width: 0;
+    left: 24px;
+    padding: 10px 0;
+  }
+
+  .pt-compact-banner h1 {
+    margin: 0 0 22px;
+    font-size: clamp(40px, 3vw, 44px);
+    font-weight: 800;
+    letter-spacing: .015em;
+    line-height: 1.05;
+    text-transform: uppercase;
+  }
+
+  .pt-compact-banner h1 span {
+    color: var(--ptc-yellow);
+  }
+
+  .pt-compact-banner .intro {
+    max-width: 510px;
+    margin: 0;
+    color: var(--ptc-muted);
+    font-size: 17px;
+    line-height: 1.48;
+  }
+
+  .pt-compact-banner .link-group {
+    margin-top: 30px;
+  }
+
+  .pt-compact-banner .link-group h2 {
+    margin: 0 0 13px;
+    font-size: 18px;
+    line-height: 1.3;
+  }
+
+  .pt-compact-banner .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .pt-compact-banner .chip {
+    display: inline-flex;
+    min-height: 39px;
+    align-items: center;
+    padding: 8px 13px;
+    border: 1px solid rgba(255, 255, 255, .9);
+    border-radius: 5px;
+    background: var(--ptc-white);
+    color: var(--ptc-blue);
+    font-size: 15px;
+    text-decoration: none;
+    transition: background-color .15s ease, transform .15s ease;
+  }
+
+  .pt-compact-banner .chip:hover,
+  .pt-compact-banner .chip:focus-visible {
+    background: var(--ptc-yellow);
+    transform: translateY(-2px);
+  }
+
+  .pt-compact-banner .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 32px;
+  }
+
+  .pt-compact-banner .button {
+    display: inline-flex;
+    min-height: 46px;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 19px;
+    border: 2px solid var(--ptc-yellow);
+    border-radius: 7px;
+    background: var(--ptc-yellow);
+    color: #17213A;
+    font-size: 15px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background-color .15s ease, color .15s ease;
+  }
+
+  .pt-compact-banner .button:hover,
+  .pt-compact-banner .button:focus-visible {
+    background: transparent;
+    color: var(--ptc-white);
+  }
+
+  .pt-compact-banner .map-panel {
+    min-width: 0;
+    margin: 0;
+  }
+
+  .pt-compact-banner .map-caption {
+    width: 130%;
+    margin: 0 0 12px -27.5%;
+    color: var(--ptc-muted);
+    font-size: 16px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .pt-compact-banner .map-frame {
+    position: relative;
+    width: 130%;
+    margin-left: -27.5%;
+  }
+
+  .pt-compact-banner .map-frame>.us-map {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 1000 / 589;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .pt-compact-banner .map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    width: 130%;
+    align-items: center;
+    justify-content: center;
+    gap: 12px 28px;
+    margin: 8px 0 0 -27.5%;
+    color: var(--ptc-yellow);
+    font-size: 15px;
+  }
+
+  .pt-compact-banner .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .pt-compact-banner .swatch {
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--ptc-white);
+    border-radius: 4px;
+  }
+
+  .pt-compact-banner .swatch.active {
+    border-color: var(--ptc-white);
+    background: var(--ptc-yellow);
+  }
+
+  .pt-compact-banner .swatch.non-member {
+    background: var(--ptc-navy);
+  }
+
+  .pt-compact-banner .map-fallback {
+    width: 130%;
+    margin: 12px 0 0 -27.5%;
+    color: var(--ptc-muted);
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .pt-compact-banner .map-fallback a {
+    text-underline-offset: 3px;
+  }
+
+  .pt-compact-banner :focus-visible {
+    outline: 3px solid var(--ptc-white);
+    outline-offset: 3px;
+  }
+
+  @media (min-width: 1051px) and (max-width: 1700px) {
+
+    .pt-compact-banner .map-caption,
+    .pt-compact-banner .map-frame,
+    .pt-compact-banner .map-legend,
+    .pt-compact-banner .map-fallback {
+      width: 110%;
+      margin-left: -10%;
+    }
+  }
+
+  @media (max-width: 1050px) {
+
+    .pt-compact-banner .site-header,
+    .pt-compact-banner .hero-inner {
+      width: min(100% - 40px, var(--ptc-content-width));
     }
 
     .pt-compact-banner .site-header {
-      width: min(100% - 64px, var(--ptc-content-width));
-      min-height: 84px;
-      margin: 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 28px;
-    }
-
-    .pt-compact-banner .brand {
-      display: inline-flex;
-      flex: 0 0 auto;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      width: 52px;
-      min-height: 54px;
-      border-radius: 8px;
-      background: var(--ptc-yellow);
-      color: var(--ptc-blue);
-      font-size: 15px;
-      font-weight: 800;
-      line-height: 1.15;
-      text-decoration: none;
-    }
-
-    .pt-compact-banner .brand span + span {
-      margin-top: 3px;
-      padding-top: 3px;
-      border-top: 1px solid currentColor;
+      align-items: flex-start;
+      padding: 16px 0;
     }
 
     .pt-compact-banner .site-nav {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      flex-wrap: wrap;
-      gap: 8px 26px;
-    }
-
-    .pt-compact-banner .site-nav a {
-      font-size: 15px;
-      font-weight: 600;
-      text-decoration: none;
-      white-space: nowrap;
-    }
-
-    .pt-compact-banner .site-nav a:hover,
-    .pt-compact-banner .site-nav a:focus-visible {
-      color: var(--ptc-yellow);
-    }
-
-    .pt-compact-banner .site-nav .post-jobs {
-      padding: 12px 17px;
-      border-radius: 7px;
-      background: var(--ptc-yellow);
-      color: var(--ptc-blue);
-    }
-
-    .pt-compact-banner .site-nav .post-jobs:hover,
-    .pt-compact-banner .site-nav .post-jobs:focus-visible {
-      background: var(--ptc-white);
-      color: var(--ptc-blue);
-    }
-
-    .pt-compact-banner .hero {
-      min-height: 100vh;
-      overflow: hidden;
-      background:
-        radial-gradient(ellipse at 82% 55%, rgba(35, 75, 145, .5), transparent 49%),
-        linear-gradient(115deg, #173779 0%, var(--ptc-blue) 58%, #12316D 100%);
+      gap: 12px 18px;
     }
 
     .pt-compact-banner .hero-inner {
-      width: min(100% - 64px, var(--ptc-content-width));
-      min-height: 100vh;
-      margin: 0 auto;
-      padding: 46px 0 56px;
-      display: grid;
-      grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
-      align-items: center;
-      gap: clamp(32px, 5vw, 78px);
+      grid-template-columns: minmax(290px, .85fr) minmax(0, 1.15fr);
+      gap: 28px;
     }
 
     .pt-compact-banner .hero-copy {
-      position: relative;
-      left: 24px;
-      padding: 10px 0;
+      left: 0;
     }
 
-    .pt-compact-banner h1 {
-      margin: 0 0 22px;
-      font-size: clamp(40px, 3vw, 44px);
-      font-weight: 800;
-      letter-spacing: .015em;
-      line-height: 1.05;
-      text-transform: uppercase;
-    }
-
-    .pt-compact-banner h1 span {
-      color: var(--ptc-yellow);
+    .pt-compact-banner .map-caption,
+    .pt-compact-banner .map-frame,
+    .pt-compact-banner .map-legend,
+    .pt-compact-banner .map-fallback {
+      width: 100%;
+      margin-left: 0;
     }
 
     .pt-compact-banner .intro {
-      max-width: 510px;
-      margin: 0;
-      color: var(--ptc-muted);
-      font-size: 17px;
-      line-height: 1.48;
+      font-size: 16px;
     }
+  }
 
-    .pt-compact-banner .link-group {
-      margin-top: 30px;
-    }
-
-    .pt-compact-banner .link-group h2 {
-      margin: 0 0 13px;
-      font-size: 18px;
-      line-height: 1.3;
-    }
-
-    .pt-compact-banner .chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-
-    .pt-compact-banner .chip {
-      display: inline-flex;
-      min-height: 39px;
+  @media (max-width: 760px) {
+    .pt-compact-banner .site-header {
+      width: min(100% - 32px, var(--ptc-content-width));
       align-items: center;
-      padding: 8px 13px;
-      border: 1px solid rgba(255, 255, 255, .9);
-      border-radius: 5px;
-      background: var(--ptc-white);
-      color: var(--ptc-blue);
-      font-size: 15px;
-      text-decoration: none;
-      transition: background-color .15s ease, transform .15s ease;
+      gap: 16px;
     }
 
-    .pt-compact-banner .chip:hover,
-    .pt-compact-banner .chip:focus-visible {
-      background: var(--ptc-yellow);
-      transform: translateY(-2px);
+    .pt-compact-banner .site-nav {
+      gap: 10px 15px;
     }
 
-    .pt-compact-banner .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-top: 32px;
+    .pt-compact-banner .site-nav a {
+      font-size: 13px;
     }
 
-    .pt-compact-banner .button {
-      display: inline-flex;
-      min-height: 46px;
-      align-items: center;
-      justify-content: center;
-      padding: 12px 19px;
-      border: 2px solid var(--ptc-yellow);
-      border-radius: 7px;
-      background: var(--ptc-yellow);
-      color: #17213A;
-      font-size: 15px;
-      font-weight: 700;
-      text-decoration: none;
-      transition: background-color .15s ease, color .15s ease;
+    .pt-compact-banner .site-nav .post-jobs {
+      padding: 9px 12px;
     }
 
-    .pt-compact-banner .button:hover,
-    .pt-compact-banner .button:focus-visible {
-      background: transparent;
-      color: var(--ptc-white);
+    .pt-compact-banner .hero-inner {
+      width: min(100% - 36px, 600px);
+      min-height: 0;
+      padding: 30px 0 40px;
+      grid-template-columns: 1fr;
+      gap: 38px;
     }
 
-    .pt-compact-banner .map-panel {
-      min-width: 0;
-      margin: 0;
+    .pt-compact-banner .hero-copy {
+      max-width: none;
+    }
+
+    .pt-compact-banner h1 {
+      margin-bottom: 16px;
+      font-size: clamp(38px, 10vw, 58px);
+    }
+
+    .pt-compact-banner .hero-copy>.map-panel {
+      width: calc(100% + 36px);
+      max-width: calc(100% + 36px);
+      margin: 0 -18px 24px;
     }
 
     .pt-compact-banner .map-caption {
-      width: 130%;
-      margin: 0 0 12px -27.5%;
-      color: var(--ptc-muted);
-      font-size: 16px;
-      text-align: center;
+      padding: 0 18px;
     }
 
     .pt-compact-banner .map-frame {
-      position: relative;
-      width: 130%;
-      margin-left: -27.5%;
-    }
-
-    .pt-compact-banner .map-frame > .us-map {
       display: block;
       width: 100%;
-      height: auto;
-      aspect-ratio: 1000 / 589;
-      overflow: visible;
-      border: 0;
-      background: transparent;
+      margin-left: 0;
     }
 
-    .pt-compact-banner .map-legend {
-      display: flex;
-      flex-wrap: wrap;
-      width: 130%;
-      align-items: center;
-      justify-content: center;
-      gap: 12px 28px;
-      margin: 8px 0 0 -27.5%;
-      color: var(--ptc-yellow);
-      font-size: 15px;
+    .pt-compact-banner .map-frame>.us-map {
+      width: 100%;
+      max-width: 100%;
+      margin-left: 0;
+      touch-action: manipulation;
     }
 
-    .pt-compact-banner .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 9px;
-    }
-
-    .pt-compact-banner .swatch {
-      width: 20px;
-      height: 20px;
-      border: 2px solid var(--ptc-white);
-      border-radius: 4px;
-    }
-
-    .pt-compact-banner .swatch.active {
-      border-color: var(--ptc-white);
-      background: var(--ptc-yellow);
-    }
-
-    .pt-compact-banner .swatch.non-member {
-      background: var(--ptc-navy);
-    }
-
+    .pt-compact-banner .map-legend,
     .pt-compact-banner .map-fallback {
-      width: 130%;
-      margin: 12px 0 0 -27.5%;
-      color: var(--ptc-muted);
+      padding-right: 18px;
+      padding-left: 18px;
+    }
+
+    .pt-compact-banner .link-group {
+      margin-top: 24px;
+    }
+
+    .pt-compact-banner .actions {
+      margin-top: 26px;
+    }
+  }
+
+  @media (max-width: 450px) {
+    .pt-compact-banner .site-header {
+      align-items: flex-start;
+    }
+
+    .pt-compact-banner .brand {
+      width: 44px;
+      min-height: 48px;
       font-size: 13px;
-      text-align: center;
     }
 
-    .pt-compact-banner .map-fallback a {
-      text-underline-offset: 3px;
+    .pt-compact-banner .site-nav {
+      gap: 10px 12px;
     }
 
-    .pt-compact-banner :focus-visible {
-      outline: 3px solid var(--ptc-white);
-      outline-offset: 3px;
+    .pt-compact-banner .site-nav a {
+      font-size: 12px;
     }
 
-    @media (min-width: 1051px) and (max-width: 1700px) {
-      .pt-compact-banner .map-caption,
-      .pt-compact-banner .map-frame,
-      .pt-compact-banner .map-legend,
-      .pt-compact-banner .map-fallback {
-        width: 110%;
-        margin-left: -10%;
-      }
+    .pt-compact-banner .chip {
+      min-height: 36px;
+      padding: 7px 10px;
+      font-size: 14px;
     }
 
-    @media (max-width: 1050px) {
-      .pt-compact-banner .site-header,
-      .pt-compact-banner .hero-inner {
-        width: min(100% - 40px, var(--ptc-content-width));
-      }
-
-      .pt-compact-banner .site-header {
-        align-items: flex-start;
-        padding: 16px 0;
-      }
-
-      .pt-compact-banner .site-nav {
-        gap: 12px 18px;
-      }
-
-      .pt-compact-banner .hero-inner {
-        grid-template-columns: minmax(290px, .85fr) minmax(0, 1.15fr);
-        gap: 28px;
-      }
-
-      .pt-compact-banner .hero-copy {
-        left: 0;
-      }
-
-      .pt-compact-banner .map-caption,
-      .pt-compact-banner .map-frame,
-      .pt-compact-banner .map-legend,
-      .pt-compact-banner .map-fallback {
-        width: 100%;
-        margin-left: 0;
-      }
-
-      .pt-compact-banner .intro {
-        font-size: 16px;
-      }
+    .pt-compact-banner .map-caption {
+      font-size: 14px;
     }
+  }
 
-    @media (max-width: 760px) {
-      .pt-compact-banner .site-header {
-        width: min(100% - 32px, var(--ptc-content-width));
-        align-items: center;
-        gap: 16px;
-      }
+  @media (prefers-reduced-motion: reduce) {
 
-      .pt-compact-banner .site-nav {
-        gap: 10px 15px;
-      }
-
-      .pt-compact-banner .site-nav a {
-        font-size: 13px;
-      }
-
-      .pt-compact-banner .site-nav .post-jobs {
-        padding: 9px 12px;
-      }
-
-      .pt-compact-banner .hero-inner {
-        width: min(100% - 36px, 600px);
-        min-height: 0;
-        padding: 30px 0 40px;
-        grid-template-columns: 1fr;
-        gap: 38px;
-      }
-
-      .pt-compact-banner .hero-copy {
-        max-width: none;
-      }
-
-      .pt-compact-banner h1 {
-        margin-bottom: 16px;
-        font-size: clamp(38px, 10vw, 58px);
-      }
-
-      .pt-compact-banner .hero-copy > .map-panel {
-        width: calc(100% + 36px);
-        max-width: calc(100% + 36px);
-        margin: 0 -18px 24px;
-      }
-
-      .pt-compact-banner .map-caption {
-        padding: 0 18px;
-      }
-
-      .pt-compact-banner .map-frame {
-        display: block;
-        width: 100%;
-        margin-left: 0;
-      }
-
-      .pt-compact-banner .map-frame > .us-map {
-        width: 108%;
-        max-width: none;
-        margin-left: -8%;
-        touch-action: manipulation;
-      }
-
-      .pt-compact-banner .map-legend,
-      .pt-compact-banner .map-fallback {
-        padding-right: 18px;
-        padding-left: 18px;
-      }
-
-      .pt-compact-banner .link-group {
-        margin-top: 24px;
-      }
-
-      .pt-compact-banner .actions {
-        margin-top: 26px;
-      }
+    .pt-compact-banner,
+    .pt-compact-banner *,
+    .pt-compact-banner *::before,
+    .pt-compact-banner *::after {
+      scroll-behavior: auto !important;
+      transition-duration: .01ms !important;
     }
-
-    @media (max-width: 450px) {
-      .pt-compact-banner .site-header {
-        align-items: flex-start;
-      }
-
-      .pt-compact-banner .brand {
-        width: 44px;
-        min-height: 48px;
-        font-size: 13px;
-      }
-
-      .pt-compact-banner .site-nav {
-        gap: 10px 12px;
-      }
-
-      .pt-compact-banner .site-nav a {
-        font-size: 12px;
-      }
-
-      .pt-compact-banner .chip {
-        min-height: 36px;
-        padding: 7px 10px;
-        font-size: 14px;
-      }
-
-      .pt-compact-banner .map-caption {
-        font-size: 14px;
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .pt-compact-banner,
-      .pt-compact-banner *,
-      .pt-compact-banner *::before,
-      .pt-compact-banner *::after {
-        scroll-behavior: auto !important;
-        transition-duration: .01ms !important;
-      }
-    }
+  }
 </style>
 
 <div class="pt-compact-banner" id="ptc-home">
-    <section class="hero" aria-labelledby="ptc-hero-title">
-      <div class="hero-inner">
-        <div class="hero-copy">
-          <h1 id="ptc-hero-title">PT Compact <span>States</span></h1>
-          <p class="intro">
-            Search PT and PTA jobs across the country while learning about licensing
-            guidelines, fees, jurisprudence, salary by state, how to cross state lines
-            to work in compact states, and how our recruiters and partners can help
-            you get your PT compact license.
-          </p>
+  <section class="hero" aria-labelledby="ptc-hero-title">
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <h1 id="ptc-hero-title">PT Compact <span>States</span></h1>
+        <p class="intro">
+          Search PT and PTA jobs across the country while learning about licensing
+          guidelines, fees, jurisprudence, salary by state, how to cross state lines
+          to work in compact states, and how our recruiters and partners can help
+          you get your PT compact license.
+        </p>
 
-          <section class="link-group" aria-labelledby="ptc-popular-jobs">
-            <h2 id="ptc-popular-jobs">Popular Job Searches</h2>
-            <div class="chips">
-              <a class="chip" href="/jobs?type=travel">Travel</a>
-              <a class="chip" href="/jobs?type=per-diem">Per Diem</a>
-              <a class="chip" href="/jobs?type=temp-to-perm">Temp to Perm</a>
-              <a class="chip" href="/jobs?type=permanent">Permanent</a>
-            </div>
-          </section>
-
-          <section class="link-group" aria-labelledby="ptc-popular-specialties">
-            <h2 id="ptc-popular-specialties">Popular Specialties</h2>
-            <div class="chips">
-              <a class="chip" href="/jobs?specialty=skilled">Skilled</a>
-              <a class="chip" href="/jobs?specialty=acute">Acute</a>
-              <a class="chip" href="/jobs?specialty=home-health">Home Health</a>
-              <a class="chip" href="/jobs?specialty=outpatient">Outpatient</a>
-              <a class="chip" href="/jobs?specialty=rehab">Rehab</a>
-            </div>
-          </section>
-
-          <div class="actions">
-            <a class="button" href="/contact">Speak with a Recruiter</a>
-            <a class="button" href="/contact">Contact Us</a>
+        <section class="link-group" aria-labelledby="ptc-popular-jobs">
+          <h2 id="ptc-popular-jobs">Popular Job Searches</h2>
+          <div class="chips">
+            <a class="chip" href="https://www.ptcompactstates.com/jobs" target="_top" data-link-key="jobs" data-filter-intent="travel">Travel</a>
+            <a class="chip" href="https://www.ptcompactstates.com/jobs" target="_top" data-link-key="jobs" data-filter-intent="per-diem">Per Diem</a>
+            <a class="chip" href="https://www.ptcompactstates.com/jobs" target="_top" data-link-key="jobs" data-filter-intent="temp-to-perm">Temp to Perm</a>
+            <a class="chip" href="https://www.ptcompactstates.com/jobs" target="_top" data-link-key="jobs" data-filter-intent="permanent">Permanent</a>
           </div>
+        </section>
+
+        <section class="link-group" aria-labelledby="ptc-popular-specialties">
+          <h2 id="ptc-popular-specialties">Popular Specialties</h2>
+          <div class="chips">
+            <a class="chip" href="https://www.ptcompactstates.com/jobs" target="_top" data-link-key="jobs" data-filter-intent="skilled">Skilled</a>
+            <a class="chip" href="https://www.ptcompactstates.com/jobs" target="_top" data-link-key="jobs" data-filter-intent="acute">Acute</a>
+            <a class="chip" href="https://www.ptcompactstates.com/jobs" target="_top" data-link-key="jobs" data-filter-intent="home-health">Home Health</a>
+            <a class="chip" href="https://www.ptcompactstates.com/jobs" target="_top" data-link-key="jobs" data-filter-intent="outpatient">Outpatient</a>
+            <a class="chip" href="https://www.ptcompactstates.com/jobs" target="_top" data-link-key="jobs" data-filter-intent="rehab">Rehab</a>
+          </div>
+        </section>
+
+        <div class="actions">
+          <a class="button" href="https://www.ptcompactstates.com/contact" target="_top" data-link-key="contact" data-action-intent="recruiter">Speak with a Recruiter</a>
+          <a class="button" href="https://www.ptcompactstates.com/contact" target="_top" data-link-key="contact">Contact Us</a>
         </div>
-
-        <figure class="map-panel" id="ptc-map-panel">
-          <figcaption class="map-caption">Click a state to search current PT/PTA job listings</figcaption>
-          <div class="map-frame">
-            <object
-              class="us-map"
-              data="https://banner-map.vercel.app/pt-compact-map.svg"
-              type="image/svg+xml"
-              role="img"
-              aria-label="Interactive United States PT and PTA job-search map">
-              <a href="/jobs">Browse all PT and PTA jobs</a>
-            </object>
-
-          </div>
-          <div class="map-legend" aria-label="Map legend">
-            <span class="legend-item"><span class="swatch active" aria-hidden="true"></span>Active Compact State</span>
-            <span class="legend-item"><span class="swatch non-member" aria-hidden="true"></span>No Active Compact Privileges</span>
-          </div>
-          <p class="map-fallback">You can also <a href="/jobs">browse all PT and PTA jobs</a>.</p>
-        </figure>
       </div>
-    </section>
-  </div>
+
+      <figure class="map-panel" id="ptc-map-panel">
+        <figcaption class="map-caption">Click a state to search current PT/PTA job listings</figcaption>
+        <div class="map-frame">
+          <div id="ptc-map-host" class="us-map"></div>
+        </div>
+        <div class="map-legend" aria-label="Map legend">
+          <span class="legend-item"><span class="swatch active" aria-hidden="true"></span>Active Compact State</span>
+          <span class="legend-item"><span class="swatch non-member" aria-hidden="true"></span>No Active Compact
+            Privileges</span>
+        </div>
+        <p class="map-fallback">You can also <a href="https://www.ptcompactstates.com/jobs" target="_top" data-link-key="jobs">browse all PT and PTA jobs</a>.</p>
+      </figure>
+    </div>
+  </section>
+</div>
 
 <script>
   (() => {
@@ -514,6 +513,19 @@
       if (!banner || banner.dataset.ptcInitialized === 'true') {
         return;
       }
+
+      const linkDestinations = Object.freeze({
+        jobs: 'https://www.ptcompactstates.com/jobs',
+        contact: 'https://www.ptcompactstates.com/contact'
+      });
+
+      banner.querySelectorAll('a[data-link-key]').forEach((link) => {
+        const destination = linkDestinations[link.dataset.linkKey];
+        if (destination) {
+          link.href = destination;
+          link.target = '_top';
+        }
+      });
 
       const heroCopy = banner.querySelector('.hero-copy');
       const intro = heroCopy?.querySelector('.intro');
