@@ -16,7 +16,9 @@
    width="1000px"
    id="ptc-us-map" class="us-map" role="group" aria-labelledby="ptc-map-title ptc-map-description"
    inkscape:version="0.48.4 r9939"
-   sodipodi:docname="us.svg"><title id="ptc-map-title">Interactive United States job search map</title><desc id="ptc-map-description">Choose any state to search PT and PTA jobs there.</desc>
+   sodipodi:docname="us.svg">
+  <rect width="1000" height="589" fill="#1B397E" />
+  <title id="ptc-map-title">Interactive United States job search map</title><desc id="ptc-map-description">Choose any state to search PT and PTA jobs there.</desc>
   <sodipodi:namedview
      pagecolor="#ffffff"
      bordercolor="#666666"
