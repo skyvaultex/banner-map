@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17316C">
+  <title>PT Compact States Map | Local Preview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: #FFFFFF;
+      color: #17213A;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .ptc-map-preview-heading {
+      padding: 28px 20px;
+      text-align: center;
+    }
+
+    .ptc-map-preview-heading h1 {
+      margin: 0;
+      color: #17316C;
+      font-size: clamp(28px, 4vw, 42px);
+      font-weight: 700;
+      letter-spacing: -.035em;
+      line-height: 1.15;
+    }
+
+    .ptc-map-preview-heading p {
+      margin: 9px 0 0;
+      color: #526078;
+      font-size: 15px;
+    }
+
+    #ptc-preview-content:empty::after {
+      display: block;
+      min-height: 360px;
+      padding: 80px 20px;
+      color: #526078;
+      content: "Loading local preview...";
+      text-align: center;
+    }
+
+    .ptc-map-preview-error {
+      margin: 24px;
+      color: #A32626;
+      text-align: center;
+    }
+  </style>
+  <script src="./compact-map-global.js" defer></script>
+</head>
+
+<body>
+  <header class="ptc-map-preview-heading">
+    <h1>PT Compact States Map</h1>
+    <p>Local JobBoardly layout preview. Resize the browser to inspect desktop and mobile layouts.</p>
+  </header>
+  <main id="ptc-preview-content"></main>
+
+  <script>
+    (() => {
+      const previewOrigin = window.location.origin;
+      fetch('./compact-map-jobboardly.html')
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`Could not load the JobBoardly HTML snippet (${response.status}).`);
+          }
+          return response.text();
+        })
+        .then((markup) => {
+          const localMarkup = markup
+            .replace('data-map-origin="https://banner-map.vercel.app"',
+              `data-map-origin="${previewOrigin}"`)
+            .replace('src="https://banner-map.vercel.app/compact-map.html"',
+              `src="${previewOrigin}/compact-map.html"`);
+          document.querySelector('#ptc-preview-content').innerHTML = localMarkup;
+        })
+        .catch((error) => {
+          const message = document.createElement('p');
+          message.className = 'ptc-map-preview-error';
+          message.textContent = error.message;
+          document.querySelector('#ptc-preview-content').append(message);
+        });
+    })();
+  </script>
+</body>
+
+</html>

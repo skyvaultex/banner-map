@@ -1,0 +1,258 @@
+<style>
+.ptc-map-jobboardly,
+.ptc-map-jobboardly * {
+  box-sizing: border-box;
+}
+
+.ptc-map-jobboardly {
+  --map-navy: var(--pcs-navy, #17316c);
+  --map-gold: var(--pcs-gold, #eab828);
+  --map-border: var(--pcs-border, #c7d2e6);
+  --map-muted: var(--pcs-muted, #dce5f5);
+  --map-surface: var(--pcs-surface, #f7f9fd);
+  width: 100%;
+  min-width: 0;
+  color: var(--pcs-body-text, #26334b);
+  font-family: var(--pcs-font-sans, Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  font-size: 1.0625rem;
+  line-height: 1.85;
+}
+
+.ptc-map-jobboardly__frame {
+  overflow: hidden;
+  background: var(--map-navy);
+}
+
+.ptc-map-jobboardly__frame iframe {
+  display: block;
+  width: 100%;
+  min-height: 420px;
+  border: 0;
+  background: var(--map-navy);
+}
+
+.ptc-map-jobboardly__directory,
+.ptc-map-jobboardly__resources-inner {
+  width: min(calc(100% - 2rem), 70rem);
+  margin-inline: auto;
+}
+
+.ptc-map-jobboardly__directory {
+  padding-block: clamp(2rem, 6vw, 4rem);
+}
+
+.ptc-map-jobboardly h2 {
+  margin: 0;
+  color: var(--map-navy);
+  font-size: clamp(1.7rem, 4vw, 2.2rem);
+  font-weight: 700;
+  letter-spacing: -.025em;
+  line-height: 1.15;
+}
+
+.ptc-map-jobboardly__section-heading {
+  max-width: 45rem;
+  margin: 0 auto 1.5rem;
+  text-align: center;
+}
+
+.ptc-map-jobboardly__section-heading p {
+  margin: .75rem 0 0;
+  color: var(--pcs-subtle-text, #526078);
+  line-height: 1.55;
+}
+
+.ptc-map-jobboardly__state-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.875rem), 1fr));
+  gap: .75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ptc-map-jobboardly__state-grid li {
+  min-width: 0;
+  margin: 0;
+}
+
+.ptc-map-jobboardly__state-grid a,
+.ptc-map-jobboardly__resource-card {
+  border: 1px solid var(--map-border);
+  background: #fff;
+  color: var(--map-navy);
+  text-decoration: none;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.ptc-map-jobboardly__state-grid a {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  padding: .75rem 1rem;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ptc-map-jobboardly__state-grid a:hover,
+.ptc-map-jobboardly__resource-card:hover {
+  border-color: var(--pcs-primary, #1b397e);
+  background: var(--map-muted);
+}
+
+.ptc-map-jobboardly__resources {
+  padding: clamp(1.5rem, 5vw, 2rem) 0;
+  border-top: .25rem solid var(--map-gold);
+  background: var(--map-surface);
+}
+
+.ptc-map-jobboardly__resources-inner > div:first-child {
+  margin-bottom: 1.25rem;
+  text-align: center;
+}
+
+.ptc-map-jobboardly__resource-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+  margin: 0;
+}
+
+.ptc-map-jobboardly__resource-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .3rem;
+  padding: 1rem;
+  line-height: 1.45;
+}
+
+.ptc-map-jobboardly__resource-card > span:not(.ptc-map-jobboardly__resource-label) {
+  color: var(--pcs-subtle-text, #526078);
+  font-size: .875rem;
+}
+
+.ptc-map-jobboardly__resource-label {
+  font-weight: 700;
+}
+
+.ptc-map-jobboardly a:focus-visible {
+  outline: .1875rem solid var(--map-gold);
+  outline-offset: .1875rem;
+}
+
+@media (max-width: 760px) {
+  .ptc-map-jobboardly__state-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ptc-map-jobboardly__resource-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ptc-map-jobboardly *,
+  .ptc-map-jobboardly *::before,
+  .ptc-map-jobboardly *::after {
+    transition-duration: .01ms !important;
+  }
+}
+</style>
+
+<section class="ptc-map-jobboardly" data-map-origin="https://banner-map.vercel.app">
+  <div class="ptc-map-jobboardly__frame">
+    <iframe id="ptc-compact-map-iframe"
+      src="https://banner-map.vercel.app/compact-map.html"
+      title="PT Compact States interactive map"
+      loading="eager"
+      scrolling="no"
+      width="100%"
+      frameborder="0"></iframe>
+  </div>
+
+  <section class="ptc-map-jobboardly__directory" id="ptc-state-guides"
+    aria-labelledby="ptc-state-guides-title">
+    <div class="ptc-map-jobboardly__section-heading">
+      <h2 id="ptc-state-guides-title">Explore all 51 PT Compact state guides</h2>
+      <p>Select a state to review its guide to Compact participation and licensing.</p>
+    </div>
+    <ul class="ptc-map-jobboardly__state-grid">
+      <li><a href="https://www.ptcompactstates.com/s/alabama-pt-compact" target="_top">Alabama</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/alaska-pt-compact" target="_top">Alaska</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/arizona-pt-compact" target="_top">Arizona</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/arkansas-pt-compact" target="_top">Arkansas</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/california-pt-compact" target="_top">California</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/colorado-pt-compact" target="_top">Colorado</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/connecticut-pt-compact" target="_top">Connecticut</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/delaware-pt-compact" target="_top">Delaware</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/florida-pt-compact" target="_top">Florida</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/georgia-pt-compact" target="_top">Georgia</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/hawaii-pt-compact" target="_top">Hawaii</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/idaho-pt-compact" target="_top">Idaho</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/illinois-pt-compact" target="_top">Illinois</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/indiana-pt-compact" target="_top">Indiana</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/iowa-pt-compact" target="_top">Iowa</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/kansas-pt-compact" target="_top">Kansas</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/kentucky-pt-compact" target="_top">Kentucky</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/louisiana-pt-compact" target="_top">Louisiana</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/maine-pt-compact" target="_top">Maine</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/maryland-pt-compact" target="_top">Maryland</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/massachusetts-pt-compact" target="_top">Massachusetts</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/michigan-pt-compact" target="_top">Michigan</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/minnesota-pt-compact" target="_top">Minnesota</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/mississippi-pt-compact" target="_top">Mississippi</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/missouri-pt-compact" target="_top">Missouri</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/montana-pt-compact" target="_top">Montana</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/nebraska-pt-compact" target="_top">Nebraska</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/nevada-pt-compact" target="_top">Nevada</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/new-hampshire-pt-compact" target="_top">New Hampshire</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/new-jersey-pt-compact" target="_top">New Jersey</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/new-mexico-pt-compact" target="_top">New Mexico</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/new-york-pt-compact" target="_top">New York</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/north-carolina-pt-compact" target="_top">North Carolina</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/north-dakota-pt-compact" target="_top">North Dakota</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/ohio-pt-compact" target="_top">Ohio</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/oklahoma-pt-compact" target="_top">Oklahoma</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/oregon-pt-compact" target="_top">Oregon</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/pennsylvania-pt-compact" target="_top">Pennsylvania</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/rhode-island-pt-compact" target="_top">Rhode Island</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/south-carolina-pt-compact" target="_top">South Carolina</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/south-dakota-pt-compact" target="_top">South Dakota</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/tennessee-pt-compact" target="_top">Tennessee</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/texas-pt-compact" target="_top">Texas</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/utah-pt-compact" target="_top">Utah</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/vermont-pt-compact" target="_top">Vermont</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/virginia-pt-compact" target="_top">Virginia</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/washington-pt-compact" target="_top">Washington</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/washington-dc-pt-compact" target="_top">Washington, DC</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/west-virginia-pt-compact" target="_top">West Virginia</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/wisconsin-pt-compact" target="_top">Wisconsin</a></li>
+      <li><a href="https://www.ptcompactstates.com/s/wyoming-pt-compact" target="_top">Wyoming</a></li>
+    </ul>
+  </section>
+
+  <section class="ptc-map-jobboardly__resources" aria-labelledby="ptc-map-resources-title">
+    <div class="ptc-map-jobboardly__resources-inner">
+      <div>
+        <h2 id="ptc-map-resources-title">Explore more resources</h2>
+      </div>
+      <nav class="ptc-map-jobboardly__resource-grid" aria-label="More PT Compact resources">
+        <a class="ptc-map-jobboardly__resource-card" href="https://www.ptcompactstates.com/" target="_top">
+          <span class="ptc-map-jobboardly__resource-label">Compact Guide</span>
+          <span>Start with the PT Compact overview and state guidance.</span>
+        </a>
+        <a class="ptc-map-jobboardly__resource-card" href="https://www.ptcompactstates.com/faq" target="_top">
+          <span class="ptc-map-jobboardly__resource-label">Frequently Asked Questions</span>
+          <span>Find answers about eligibility, privileges and licensing.</span>
+        </a>
+        <a class="ptc-map-jobboardly__resource-card" href="https://www.ptcompactstates.com/jobs" target="_top">
+          <span class="ptc-map-jobboardly__resource-label">All Jobs</span>
+          <span>Browse current physical therapy opportunities.</span>
+        </a>
+      </nav>
+    </div>
+  </section>
+</section>
