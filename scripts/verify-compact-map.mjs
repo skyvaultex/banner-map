@@ -43,16 +43,15 @@ assert(/<section class="[^"]*\bptc-tb\b[^"]*\bptc-tb--full-bleed\b[^"]*"/.test(j
 const mapFigurePosition = hostedPage.indexOf('<figure class="ptc-map-embed__figure">');
 const introPosition = hostedPage.indexOf('<p class="ptc-map-embed__intro">');
 const legendPosition = hostedPage.indexOf('<div class="ptc-map-embed__legend"');
-assert(mapFigurePosition >= 0 && introPosition === -1 && legendPosition === -1,
-  'Map iframe should contain only the map and caption');
+assert(mapFigurePosition >= 0 && mapFigurePosition < introPosition && introPosition < legendPosition,
+  'Map instructions and legend should appear directly below the map');
+assert(/\.ptc-map-embed__intro\s*\{[^}]*text-align:\s*center;/s.test(hostedPage),
+  'Map introduction should be centered beneath the map');
+assert(!jobboardlyHtml.includes('ptc-map-jobboardly__legend'),
+  'JobBoardly HTML should not add a duplicate legend at the page footer');
 const framePosition = jobboardlyHtml.indexOf('class="ptc-map-jobboardly__frame"');
 const directoryPosition = jobboardlyHtml.indexOf('id="ptc-state-guides"');
-const resourcesPosition = jobboardlyHtml.indexOf('class="ptc-map-jobboardly__resources"');
-const bottomIntroPosition = jobboardlyHtml.indexOf('<p class="ptc-map-jobboardly__map-intro">');
-const bottomLegendPosition = jobboardlyHtml.indexOf('<div class="ptc-map-jobboardly__legend"');
-assert(framePosition < directoryPosition && directoryPosition < resourcesPosition &&
-  resourcesPosition < bottomIntroPosition && bottomIntroPosition < bottomLegendPosition,
-  'Map instructions and legend should follow the directory and resources at the bottom');
+assert(framePosition < directoryPosition, 'Map should appear before the state directory');
 assert(/\.ptc-map-embed__object\s*\{[^}]*width:\s*90%;/s.test(hostedPage),
   'Desktop map should be 10% smaller');
 assert(/@media \(max-width: 640px\)\s*\{[\s\S]*?\.ptc-map-embed__object\s*\{[^}]*width:\s*100%;/s.test(hostedPage),
@@ -83,7 +82,7 @@ assert(mapSvg.includes('fill: #17316C !important; stroke: #FFFFFF !important;'))
 assert(mapSvg.includes('fill: #F0C14B !important;'));
 assert(mapSvg.includes('.state-label { fill: #FFFFFF; stroke: #17316C; }'));
 assert(mapSvg.includes('.state-label.active { fill: #17316C; stroke: #FFFFFF; }'));
-assert(/\.ptc-map-jobboardly__swatch--inactive\s*\{\s*background:\s*var\(--map-navy\);/i.test(inlineCss),
+assert(/\.ptc-map-embed__swatch--inactive\s*\{\s*background:\s*#17316C;/i.test(hostedPage),
   'Inactive-state legend swatch should match the map background');
 assert(mapSvg.includes('font-family: Inter, ui-sans-serif, system-ui'));
 assert(mapSvg.includes('fonts.googleapis.com/css2?family=Inter'));
@@ -91,6 +90,8 @@ assert(mapSvg.includes('href="https://www.ptcompactstates.com/s/washington-dc-pt
 assert(!mapSvg.includes('/s/district-of-columbia-pt-compact'));
 assert(inlineCss.includes('grid-template-columns: repeat(2, minmax(0, 1fr))'));
 assert(inlineCss.includes('var(--pcs-font-sans'));
+assert(/\.ptc-map-jobboardly__directory\s*\{[^}]*background:\s*#fff;/s.test(inlineCss),
+  'State directory should keep a white background on the branded navy page');
 assert(hostedPage.includes('new ResizeObserver(reportHeight)'));
 assert(hostedPage.includes("window.parent.postMessage"));
 
