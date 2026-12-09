@@ -18,6 +18,37 @@
   line-height: 1.85;
 }
 
+body:has(.ptc-map-jobboardly) main h1 {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+body:has(.ptc-map-jobboardly) main .rich-text:has(.ptc-map-jobboardly) {
+  margin-top: 0 !important;
+}
+
+.ptc-map-jobboardly.ptc-tb--full-bleed {
+  position: relative !important;
+  left: 50% !important;
+  right: auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin-inline: 0 !important;
+  transform: translateX(-50%) !important;
+}
+
 .ptc-map-jobboardly__frame {
   overflow: hidden;
   background: var(--map-navy);
@@ -162,7 +193,8 @@
 }
 </style>
 
-<section class="ptc-map-jobboardly" data-map-origin="https://banner-map.vercel.app">
+<section class="ptc-map-jobboardly ptc-tb ptc-tb--full-bleed"
+  data-map-origin="https://banner-map.vercel.app">
   <div class="ptc-map-jobboardly__frame">
     <iframe id="ptc-compact-map-iframe"
       src="https://banner-map.vercel.app/compact-map.html"
@@ -256,3 +288,184 @@
     </div>
   </section>
 </section>
+
+<script>
+(() => {
+  'use strict';
+
+  const globalKey = '__ptcCompactMapJobBoardlyInlineV1';
+  const wrapperSelector = '.ptc-map-jobboardly';
+  const iframeSelector = '#ptc-compact-map-iframe';
+  const heightMessageType = 'ptc-compact-map:height';
+  const minimumHeight = 100;
+  const maximumHeight = 5000;
+
+  if (window[globalKey]) {
+    window[globalKey].refresh();
+    return;
+  }
+
+  let currentFrame = null;
+  let lastAppliedHeight = 0;
+  let refreshPending = false;
+  let viewportRefreshTimer = null;
+
+  const configureFullBleed = (wrapper) => {
+    if (!wrapper.classList.contains('ptc-tb--full-bleed')) {
+      return;
+    }
+
+    const viewportWidth = document.documentElement.clientWidth;
+    if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) {
+      return;
+    }
+
+    const styles = {
+      position: 'relative',
+      left: '50%',
+      right: 'auto',
+      width: `${viewportWidth}px`,
+      'max-width': `${viewportWidth}px`,
+      'margin-left': '0',
+      'margin-right': '0',
+      transform: 'translateX(-50%)',
+      'box-sizing': 'border-box'
+    };
+
+    Object.entries(styles).forEach(([property, value]) => {
+      wrapper.style.setProperty(property, value, 'important');
+    });
+  };
+
+  const configure = () => {
+    const wrapper = document.querySelector(wrapperSelector);
+    if (!wrapper) {
+      currentFrame = null;
+      lastAppliedHeight = 0;
+      return;
+    }
+
+    configureFullBleed(wrapper);
+
+    const frame = wrapper.querySelector(iframeSelector);
+    if (!frame) {
+      currentFrame = null;
+      lastAppliedHeight = 0;
+      return;
+    }
+
+    if (frame !== currentFrame) {
+      currentFrame = frame;
+      lastAppliedHeight = 0;
+    }
+
+    frame.title ||= 'PT Compact States interactive map';
+    frame.setAttribute('scrolling', 'no');
+    frame.setAttribute('width', '100%');
+    frame.removeAttribute('height');
+    frame.style.display = 'block';
+    frame.style.width = '100%';
+    frame.style.maxWidth = '100%';
+    frame.style.border = '0';
+    frame.style.overflow = 'hidden';
+    frame.style.height = lastAppliedHeight > 0 ? `${lastAppliedHeight}px` : '780px';
+  };
+
+  const scheduleRefresh = () => {
+    if (refreshPending) {
+      return;
+    }
+
+    refreshPending = true;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        refreshPending = false;
+        configure();
+      });
+    });
+  };
+
+  const scheduleViewportRefresh = () => {
+    window.clearTimeout(viewportRefreshTimer);
+    viewportRefreshTimer = window.setTimeout(() => {
+      viewportRefreshTimer = null;
+      const wrapper = document.querySelector(wrapperSelector);
+      if (wrapper) {
+        configureFullBleed(wrapper);
+      }
+    }, 100);
+  };
+
+  const handleHeightMessage = (event) => {
+    const wrapper = document.querySelector(wrapperSelector);
+    const frame = wrapper?.querySelector(iframeSelector);
+    if (!wrapper || !frame || event.source !== frame.contentWindow) {
+      return;
+    }
+
+    const configuredOrigin = wrapper.dataset.mapOrigin;
+    let iframeOrigin;
+    try {
+      iframeOrigin = new URL(frame.src, window.location.href).origin;
+    } catch {
+      return;
+    }
+
+    const message = event.data;
+    if (
+      !configuredOrigin ||
+      iframeOrigin !== configuredOrigin ||
+      event.origin !== configuredOrigin ||
+      !message ||
+      typeof message !== 'object' ||
+      message.type !== heightMessageType ||
+      message.version !== 1 ||
+      typeof message.height !== 'number' ||
+      !Number.isFinite(message.height)
+    ) {
+      return;
+    }
+
+    const nextHeight = Math.ceil(message.height);
+    if (nextHeight < minimumHeight || nextHeight > maximumHeight) {
+      return;
+    }
+
+    if (frame !== currentFrame) {
+      currentFrame = frame;
+      lastAppliedHeight = 0;
+    }
+
+    if (Math.abs(nextHeight - lastAppliedHeight) < 2) {
+      return;
+    }
+
+    lastAppliedHeight = nextHeight;
+    frame.style.height = `${nextHeight}px`;
+  };
+
+  const turboEvents = ['turbo:load', 'turbo:render', 'turbo:frame-load'];
+  turboEvents.forEach((eventName) => document.addEventListener(eventName, scheduleRefresh));
+  document.addEventListener('DOMContentLoaded', scheduleRefresh, { once: true });
+  window.addEventListener('pageshow', scheduleRefresh);
+  window.addEventListener('resize', scheduleViewportRefresh, { passive: true });
+  window.addEventListener('message', handleHeightMessage);
+
+  const mutationObserver = new MutationObserver(scheduleRefresh);
+  mutationObserver.observe(document.documentElement, {
+    childList: true,
+    subtree: true
+  });
+
+  const viewportObserver = new ResizeObserver(scheduleViewportRefresh);
+  viewportObserver.observe(document.documentElement);
+
+  const api = Object.freeze({ refresh: scheduleRefresh });
+  Object.defineProperty(window, globalKey, {
+    value: api,
+    configurable: true
+  });
+
+  scheduleRefresh();
+})();
+</script>

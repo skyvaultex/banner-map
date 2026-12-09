@@ -2,7 +2,7 @@
 
 ## Result
 
-The local preview passes the destination, responsive-layout, iframe-sizing, and keyboard-focus checks. No live JobBoardly page was changed and nothing was deployed.
+The local preview passes the destination, responsive-layout, iframe-sizing, and keyboard-focus checks. No live JobBoardly page was changed or deployed as part of this update.
 
 ## State destinations
 
@@ -28,11 +28,17 @@ The iframe height tracked the embedded content at each tested width:
 
 | Viewport width | Iframe height | Embedded content height |
 | ---: | ---: | ---: |
-| 320 | 483px | 482px |
-| 390 | 504px | 503px |
-| 768 | 645px | 644px |
-| 1024 | 795px | 795px |
-| 1440 | 908px | 907px |
+| 320 | 484px | 484px |
+| 390 | 505px | 505px |
+| 768 | 622px | 622px |
+| 1024 | 758px | 758px |
+| 1440 | 859px | 859px |
+
+The map wrapper carries the existing `ptc-tb ptc-tb--full-bleed` classes. Its map integration reapplies a viewport-width breakout after the site's generic width reset, keeping the map edge-to-edge while the directory remains centered.
+
+On the live page, a temporary DOM check at 320, 390, 768, 1024, and 1440 viewport widths confirmed the map wrapper aligned to the viewport's left edge and matched its available width without increasing document overflow. The page itself has unrelated existing overflow from the mobile toggle at 320px and desktop header links at 1024px; these are outside the map and were not changed.
+
+The standalone map now leads with the map; the introduction and legend follow it. The map is 90% width on desktop and returns to full width on narrow screens. The JobBoardly H1 is visually hidden (but remains available to assistive technology), and the title wrapper's vertical padding is removed to bring the hero directly below the site header.
 
 The iframe body and SVG state labels use Inter (with system fallbacks); Inter loaded successfully in both documents during browser validation. Active state fills are gold, while states without active privileges now use the same navy as the map background, with white borders and legible white labels. The duplicate map title was removed from the iframe while retaining an accessible main landmark name and the SVG's accessible title and description.
 
@@ -47,6 +53,6 @@ Keyboard Tab navigation enters the embedded SVG and focuses a state link. The fo
 - Preview page: `compact-map-preview.html` (wraps the local map page and native directory/resources).
 - Vercel-hosted map files: `compact-map.html` and `compact-map.svg`.
 - Paste `compact-map-jobboardly.html` into the JobBoardly page HTML; keep the JobBoardly page's single H1 and do not add another H1 to the snippet.
-- The JobBoardly HTML snippet contains its scoped styles. Add only `compact-map-global.js` to Global JS.
+- The snippet contains its scoped styles and inline map integration, so no Global CSS or Global JS changes are required.
 
-The iframe URL points to the existing Vercel project. The project has not been deployed, so the hosted URL will serve these new files only after approval and a later deployment.
+The iframe URL points to the existing Vercel project. The map assets are already hosted there; apply the updated snippet in the JobBoardly page HTML builder.

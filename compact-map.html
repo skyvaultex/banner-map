@@ -38,11 +38,18 @@
     }
 
     .ptc-map-embed__intro {
-      max-width: 760px;
-      margin: 16px auto 0;
+      margin: 0;
       color: #DCE5F5;
       font-size: 1.0625rem;
       line-height: 1.75;
+      text-align: center;
+    }
+
+    .ptc-map-embed__details {
+      max-width: 760px;
+      margin: 28px auto 0;
+      padding-top: 24px;
+      border-top: 1px solid rgba(220, 229, 245, .25);
     }
 
     .ptc-map-embed__legend {
@@ -51,7 +58,7 @@
       align-items: center;
       justify-content: center;
       gap: 12px 28px;
-      margin: 24px auto 12px;
+      margin: 18px auto 0;
       color: #FFFFFF;
       font-size: 0.9375rem;
       font-weight: 600;
@@ -87,7 +94,8 @@
 
     .ptc-map-embed__object {
       display: block;
-      width: 100%;
+      width: 90%;
+      margin-inline: auto;
       aspect-ratio: 1000 / 589;
       border: 0;
       background: #17316C;
@@ -129,6 +137,19 @@
       .ptc-map-embed__intro {
         font-size: 1rem;
       }
+
+      .ptc-map-embed__object {
+        width: 100%;
+      }
+
+      .ptc-map-embed__details {
+        margin-top: 20px;
+        padding-top: 18px;
+      }
+
+      .ptc-map-embed__legend {
+        margin-top: 14px;
+      }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -145,22 +166,6 @@
 <body class="ptc-compact-map-document">
   <main class="ptc-map-embed" id="ptc-map-embed" aria-label="Interactive PT Compact state map">
     <div class="ptc-map-embed__inner">
-      <p class="ptc-map-embed__intro">
-        Select a state to explore its PT Compact guide, including current participation,
-        licensing requirements, fees and application guidance.
-      </p>
-
-      <div class="ptc-map-embed__legend" role="list" aria-label="Map legend">
-        <span class="ptc-map-embed__legend-item" role="listitem">
-          <span class="ptc-map-embed__swatch ptc-map-embed__swatch--active" aria-hidden="true"></span>
-          Active Compact state
-        </span>
-        <span class="ptc-map-embed__legend-item" role="listitem">
-          <span class="ptc-map-embed__swatch ptc-map-embed__swatch--inactive" aria-hidden="true"></span>
-          No active Compact privileges
-        </span>
-      </div>
-
       <figure class="ptc-map-embed__figure">
         <object class="ptc-map-embed__object" type="image/svg+xml" data="/compact-map.svg"
           title="Interactive United States PT Compact map">
@@ -173,6 +178,24 @@
           Use a mouse, touch or keyboard to select a state.
         </figcaption>
       </figure>
+
+      <div class="ptc-map-embed__details">
+        <p class="ptc-map-embed__intro">
+          Select a state to explore its PT Compact guide, including current participation,
+          licensing requirements, fees and application guidance.
+        </p>
+
+        <div class="ptc-map-embed__legend" role="list" aria-label="Map legend">
+          <span class="ptc-map-embed__legend-item" role="listitem">
+            <span class="ptc-map-embed__swatch ptc-map-embed__swatch--active" aria-hidden="true"></span>
+            Active Compact state
+          </span>
+          <span class="ptc-map-embed__legend-item" role="listitem">
+            <span class="ptc-map-embed__swatch ptc-map-embed__swatch--inactive" aria-hidden="true"></span>
+            No active Compact privileges
+          </span>
+        </div>
+      </div>
     </div>
   </main>
 

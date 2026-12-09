@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-const [mapSvg, sourceSvg, hostedPage, jobboardlyHtml, integrationCode] = await Promise.all([
+const [mapSvg, sourceSvg, hostedPage, jobboardlyHtml] = await Promise.all([
   readFile('compact-map.svg', 'utf8'),
   readFile('pt-compact-map.svg', 'utf8'),
   readFile('compact-map.html', 'utf8'),
-  readFile('compact-map-jobboardly.html', 'utf8'),
-  readFile('compact-map-global.js', 'utf8')
+  readFile('compact-map-jobboardly.html', 'utf8')
 ]);
 const inlineCss = jobboardlyHtml.match(/<style>([\s\S]*?)<\/style>/i)?.[1] ?? '';
+const inlineScript = jobboardlyHtml.match(/<script>([\s\S]*?)<\/script>/i)?.[1] ?? '';
+assert(inlineScript.includes('__ptcCompactMapJobBoardlyInlineV1'),
+  'HTML snippet should include its own map integration script');
 
 const stateLinksInDirectory = [...jobboardlyHtml.matchAll(
   /<li><a href="(https:\/\/www\.ptcompactstates\.com\/s\/[^"]+)" target="_top">([^<]+)<\/a><\/li>/g
@@ -36,6 +38,21 @@ assert.deepEqual(stateNames, [...stateNames].sort((a, b) => a.localeCompare(b, '
 assert(!/<h1\b/i.test(jobboardlyHtml), 'JobBoardly HTML must not duplicate its page H1');
 assert(!/<h[12]\b/i.test(hostedPage), 'Embedded map must not repeat the JobBoardly page title');
 assert(jobboardlyHtml.includes('src="https://banner-map.vercel.app/compact-map.html"'));
+assert(/<section class="[^"]*\bptc-tb\b[^"]*\bptc-tb--full-bleed\b[^"]*"/.test(jobboardlyHtml),
+  'Map section should use the existing full-bleed utility classes');
+const mapFigurePosition = hostedPage.indexOf('<figure class="ptc-map-embed__figure">');
+const introPosition = hostedPage.indexOf('<p class="ptc-map-embed__intro">');
+const legendPosition = hostedPage.indexOf('<div class="ptc-map-embed__legend"');
+assert(mapFigurePosition >= 0 && mapFigurePosition < introPosition && introPosition < legendPosition,
+  'Map should appear before its intro and legend');
+assert(/\.ptc-map-embed__object\s*\{[^}]*width:\s*90%;/s.test(hostedPage),
+  'Desktop map should be 10% smaller');
+assert(/@media \(max-width: 640px\)\s*\{[\s\S]*?\.ptc-map-embed__object\s*\{[^}]*width:\s*100%;/s.test(hostedPage),
+  'Map should retain full width on small screens');
+assert(inlineCss.includes('body:has(.ptc-map-jobboardly) main h1'),
+  'JobBoardly page title should be visually hidden on the map page');
+assert(inlineCss.includes('main .max-w-5xl:has(.ptc-map-jobboardly)'));
+assert(inlineCss.includes('main .rich-text:has(.ptc-map-jobboardly)'));
 assert(jobboardlyHtml.includes('https://www.ptcompactstates.com/faq'));
 assert(jobboardlyHtml.includes('https://www.ptcompactstates.com/jobs'));
 assert(jobboardlyHtml.includes('https://www.ptcompactstates.com/'));
@@ -95,19 +112,33 @@ const createFrame = () => ({
 
 const wrapper = {
   dataset: { mapOrigin: 'https://banner-map.vercel.app' },
+  classList: { contains: (className) => className === 'ptc-tb--full-bleed' },
+  style: {
+    setProperty(name, value, priority) {
+      wrapperStyles.set(name, { value, priority });
+    }
+  },
   querySelector: () => activeFrame
 };
+const wrapperStyles = new Map([
+  ['left', { value: '0', priority: 'important' }],
+  ['width', { value: '100%', priority: 'important' }],
+  ['transform', { value: 'none', priority: 'important' }]
+]);
 activeFrame = createFrame();
 const context = {
   URL,
   Number,
   Object,
   Math,
+  ResizeObserver: class {
+    observe() {}
+  },
   MutationObserver: class {
     observe() {}
   },
   document: {
-    documentElement: {},
+    documentElement: { clientWidth: 1024 },
     querySelector(selector) {
       if (selector === '.ptc-map-jobboardly') return wrapper;
       if (selector === '#ptc-compact-map-iframe') return activeFrame;
@@ -123,16 +154,29 @@ const context = {
       callback();
       return 1;
     },
+    setTimeout(callback) {
+      callback();
+      return 1;
+    },
+    clearTimeout() {},
     addEventListener(type, listener) {
       addListener(listeners, type, listener);
     }
   }
 };
 
-vm.runInNewContext(integrationCode, context);
+vm.runInNewContext(inlineScript, context);
 assert.equal(activeFrame.style.height, '780px');
 assert.equal(activeFrame.getAttribute('height'), null);
 assert.equal(activeFrame.getAttribute('scrolling'), 'no');
+assert.equal(wrapperStyles.get('width')?.value, '1024px');
+assert.equal(wrapperStyles.get('width')?.priority, 'important');
+assert.equal(wrapperStyles.get('max-width')?.value, '1024px');
+assert.equal(wrapperStyles.get('left')?.value, '50%');
+assert.equal(wrapperStyles.get('transform')?.value, 'translateX(-50%)');
+context.document.documentElement.clientWidth = 390;
+listeners.get('resize')[0]();
+assert.equal(wrapperStyles.get('width')?.value, '390px', 'Viewport breakout should update after resize');
 
 const messageListener = listeners.get('message')[0];
 messageListener({
@@ -164,8 +208,8 @@ for (const invalidMessage of [
 assert.equal(activeFrame.style.height, '813px', 'Invalid messages must not change iframe height');
 
 const listenerCount = listeners.get('message').length;
-vm.runInNewContext(integrationCode, context);
-assert.equal(listeners.get('message').length, listenerCount, 'Integration must not register duplicate listeners');
+vm.runInNewContext(inlineScript, context);
+assert.equal(listeners.get('message').length, listenerCount, 'Inline integration must not register duplicate listeners');
 
 activeFrame = createFrame();
 documentListeners.get('turbo:load')[0]();
@@ -177,6 +221,8 @@ console.log(JSON.stringify({
   uniqueMapDestinations: new Set(mapLinks.map(({ href }) => href)).size,
   pathGeometry: 'unchanged',
   participationClasses: 'unchanged',
+  mapHeroLayout: 'passed',
+  inlinePageIntegration: 'passed',
   iframeMessageValidation: 'passed',
   mobileGridAndResourceLinks: 'passed'
 }, null, 2));
