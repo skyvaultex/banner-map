@@ -93,7 +93,6 @@
     }
 
     .pt-compact-banner .hero {
-      min-height: 100vh;
       overflow: hidden;
       background:
         radial-gradient(ellipse at 82% 55%, rgba(35, 75, 145, .5), transparent 49%),
@@ -102,7 +101,6 @@
 
     .pt-compact-banner .hero-inner {
       width: min(100% - 64px, var(--ptc-content-width));
-      min-height: 100vh;
       margin: 0 auto;
       padding: 46px 0 56px;
       display: grid;
@@ -1189,5 +1187,56 @@
       } else {
         mobileLayout.addListener(placeMap);
       }
+
+      const parentOrigin = 'https://www.ptcompactstates.com';
+      const heightMessageType = 'ptc-banner:height';
+      let lastReportedHeight = 0;
+      let heightReportPending = false;
+
+      const measureBannerHeight = () => {
+        const bannerRect = banner.getBoundingClientRect();
+        const contentBottom = Array.from(banner.children).reduce((bottom, child) => {
+          return Math.max(bottom, child.getBoundingClientRect().bottom - bannerRect.top);
+        }, 0);
+
+        return Math.ceil(Math.max(banner.scrollHeight, bannerRect.height, contentBottom));
+      };
+
+      const reportBannerHeight = () => {
+        if (window.parent === window || heightReportPending) {
+          return;
+        }
+
+        heightReportPending = true;
+        window.requestAnimationFrame(() => {
+          heightReportPending = false;
+          const height = measureBannerHeight();
+
+          if (!Number.isFinite(height) || height <= 0 || Math.abs(height - lastReportedHeight) < 2) {
+            return;
+          }
+
+          lastReportedHeight = height;
+          window.parent.postMessage({
+            type: heightMessageType,
+            version: 1,
+            height
+          }, parentOrigin);
+        });
+      };
+
+      const resizeObserver = new ResizeObserver(reportBannerHeight);
+      resizeObserver.observe(banner);
+      resizeObserver.observe(banner.querySelector('.hero-inner'));
+
+      window.addEventListener('resize', reportBannerHeight, { passive: true });
+      window.addEventListener('load', reportBannerHeight, { once: true });
+
+      if (document.fonts) {
+        document.fonts.ready.then(reportBannerHeight);
+        document.fonts.addEventListener?.('loadingdone', reportBannerHeight);
+      }
+
+      reportBannerHeight();
     })();
   </script>
