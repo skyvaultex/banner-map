@@ -24,21 +24,21 @@ Tested the local JobBoardly layout at 320, 390, 768, 1024, and 1440 CSS pixels:
 | 1024 | None | 5 | 60 |
 | 1440 | None | 6 | 60 |
 
-The iframe height tracked the embedded content at each tested width:
+The iframe tracks the embedded content height, with a 420px minimum on narrow screens:
 
 | Viewport width | Iframe height | Embedded content height |
 | ---: | ---: | ---: |
-| 320 | 484px | 484px |
-| 390 | 505px | 505px |
-| 768 | 622px | 622px |
-| 1024 | 758px | 758px |
-| 1440 | 859px | 859px |
+| 320 | 420px | 267px |
+| 390 | 420px | 288px |
+| 768 | 471px | 471px |
+| 1024 | 606px | 606px |
+| 1440 | 707px | 707px |
 
 The map wrapper carries the existing `ptc-tb ptc-tb--full-bleed` classes. Its map integration reapplies a viewport-width breakout after the site's generic width reset, keeping the map edge-to-edge while the directory remains centered.
 
 On the live page, a temporary DOM check at 320, 390, 768, 1024, and 1440 viewport widths confirmed the map wrapper aligned to the viewport's left edge and matched its available width without increasing document overflow. The page itself has unrelated existing overflow from the mobile toggle at 320px and desktop header links at 1024px; these are outside the map and were not changed.
 
-The standalone map now leads with the map; the introduction and legend follow it. The map is 90% width on desktop and returns to full width on narrow screens. The JobBoardly H1 is visually hidden (but remains available to assistive technology), and the title wrapper's vertical padding is removed to bring the hero directly below the site header.
+The map iframe contains the map and its usage caption. The introduction and legend appear at the bottom of the native JobBoardly content, after the state directory and resources. The map is 90% width on desktop and returns to full width on narrow screens. The JobBoardly H1 remains visible in a full-bleed navy title band styled to flow directly into the map.
 
 The iframe body and SVG state labels use Inter (with system fallbacks); Inter loaded successfully in both documents during browser validation. Active state fills are gold, while states without active privileges now use the same navy as the map background, with white borders and legible white labels. The duplicate map title was removed from the iframe while retaining an accessible main landmark name and the SVG's accessible title and description.
 

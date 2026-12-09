@@ -18,21 +18,27 @@
   line-height: 1.85;
 }
 
-body:has(.ptc-map-jobboardly) main h1 {
-  position: absolute !important;
-  width: 1px !important;
-  height: 1px !important;
-  padding: 0 !important;
-  margin: -1px !important;
-  overflow: hidden !important;
-  clip: rect(0, 0, 0, 0) !important;
-  white-space: nowrap !important;
-  border: 0 !important;
-}
-
 body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) {
   padding-top: 0 !important;
   padding-bottom: 0 !important;
+}
+
+body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) > div:has(> h1) {
+  padding: clamp(1.5rem, 4vw, 2.5rem) 1rem 1rem;
+  background: #17316c;
+  color: #fff;
+  text-align: center;
+}
+
+body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) > div:has(> h1) h1 {
+  margin: 0 !important;
+  padding: 0 !important;
+  color: #fff !important;
+  font-family: var(--pcs-font-sans, Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: -.035em;
+  line-height: 1.15;
 }
 
 body:has(.ptc-map-jobboardly) main .rich-text:has(.ptc-map-jobboardly) {
@@ -139,6 +145,59 @@ body:has(.ptc-map-jobboardly) main .rich-text:has(.ptc-map-jobboardly) {
   background: var(--map-surface);
 }
 
+.ptc-map-jobboardly__map-details {
+  width: min(100%, 70rem);
+  margin: clamp(1.5rem, 4vw, 2rem) auto 0;
+  padding: clamp(1.5rem, 4vw, 2.5rem) 1rem;
+  background: var(--map-navy);
+  color: #fff;
+  text-align: center;
+}
+
+.ptc-map-jobboardly__map-intro {
+  max-width: 47.5rem;
+  margin: 0 auto;
+  color: var(--map-muted);
+  font-size: 1.0625rem;
+  line-height: 1.75;
+}
+
+.ptc-map-jobboardly__legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .75rem 1.75rem;
+  margin: 1.125rem auto 0;
+  color: #fff;
+  font-size: .9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ptc-map-jobboardly__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: .5625rem;
+}
+
+.ptc-map-jobboardly__swatch {
+  display: inline-block;
+  width: 1.1875rem;
+  height: 1.1875rem;
+  flex: 0 0 1.1875rem;
+  border: 1px solid #fff;
+  border-radius: 2px;
+}
+
+.ptc-map-jobboardly__swatch--active {
+  background: #f0c14b;
+}
+
+.ptc-map-jobboardly__swatch--inactive {
+  background: var(--map-navy);
+}
+
 .ptc-map-jobboardly__resources-inner > div:first-child {
   margin-bottom: 1.25rem;
   text-align: center;
@@ -184,6 +243,17 @@ body:has(.ptc-map-jobboardly) main .rich-text:has(.ptc-map-jobboardly) {
   }
 }
 
+@media (max-width: 640px) {
+  .ptc-map-jobboardly__map-intro {
+    font-size: 1rem;
+  }
+
+  .ptc-map-jobboardly__legend {
+    gap: .625rem 1.125rem;
+    margin-top: .875rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ptc-map-jobboardly *,
   .ptc-map-jobboardly *::before,
@@ -208,7 +278,7 @@ body:has(.ptc-map-jobboardly) main .rich-text:has(.ptc-map-jobboardly) {
   <section class="ptc-map-jobboardly__directory" id="ptc-state-guides"
     aria-labelledby="ptc-state-guides-title">
     <div class="ptc-map-jobboardly__section-heading">
-      <h2 id="ptc-state-guides-title">Explore all 51 PT Compact state guides</h2>
+      <h2 id="ptc-state-guides-title">Explore PT Compact Guides by State</h2>
       <p>Select a state to review its guide to Compact participation and licensing.</p>
     </div>
     <ul class="ptc-map-jobboardly__state-grid">
@@ -287,6 +357,23 @@ body:has(.ptc-map-jobboardly) main .rich-text:has(.ptc-map-jobboardly) {
       </nav>
     </div>
   </section>
+
+  <section class="ptc-map-jobboardly__map-details" aria-label="Map information">
+    <p class="ptc-map-jobboardly__map-intro">
+      Select a state to explore its PT Compact guide, including current participation,
+      licensing requirements, fees and application guidance.
+    </p>
+    <div class="ptc-map-jobboardly__legend" role="list" aria-label="Map legend">
+      <span class="ptc-map-jobboardly__legend-item" role="listitem">
+        <span class="ptc-map-jobboardly__swatch ptc-map-jobboardly__swatch--active" aria-hidden="true"></span>
+        Active Compact state
+      </span>
+      <span class="ptc-map-jobboardly__legend-item" role="listitem">
+        <span class="ptc-map-jobboardly__swatch ptc-map-jobboardly__swatch--inactive" aria-hidden="true"></span>
+        No active Compact privileges
+      </span>
+    </div>
+  </section>
 </section>
 
 <script>
@@ -332,8 +419,13 @@ body:has(.ptc-map-jobboardly) main .rich-text:has(.ptc-map-jobboardly) {
       'box-sizing': 'border-box'
     };
 
-    Object.entries(styles).forEach(([property, value]) => {
-      wrapper.style.setProperty(property, value, 'important');
+    const title = document.querySelector(
+      'main .max-w-5xl:has(.ptc-map-jobboardly) > div:has(> h1)'
+    );
+    [wrapper, title].filter(Boolean).forEach((element) => {
+      Object.entries(styles).forEach(([property, value]) => {
+        element.style.setProperty(property, value, 'important');
+      });
     });
   };
 

@@ -43,16 +43,27 @@ assert(/<section class="[^"]*\bptc-tb\b[^"]*\bptc-tb--full-bleed\b[^"]*"/.test(j
 const mapFigurePosition = hostedPage.indexOf('<figure class="ptc-map-embed__figure">');
 const introPosition = hostedPage.indexOf('<p class="ptc-map-embed__intro">');
 const legendPosition = hostedPage.indexOf('<div class="ptc-map-embed__legend"');
-assert(mapFigurePosition >= 0 && mapFigurePosition < introPosition && introPosition < legendPosition,
-  'Map should appear before its intro and legend');
+assert(mapFigurePosition >= 0 && introPosition === -1 && legendPosition === -1,
+  'Map iframe should contain only the map and caption');
+const framePosition = jobboardlyHtml.indexOf('class="ptc-map-jobboardly__frame"');
+const directoryPosition = jobboardlyHtml.indexOf('id="ptc-state-guides"');
+const resourcesPosition = jobboardlyHtml.indexOf('class="ptc-map-jobboardly__resources"');
+const bottomIntroPosition = jobboardlyHtml.indexOf('<p class="ptc-map-jobboardly__map-intro">');
+const bottomLegendPosition = jobboardlyHtml.indexOf('<div class="ptc-map-jobboardly__legend"');
+assert(framePosition < directoryPosition && directoryPosition < resourcesPosition &&
+  resourcesPosition < bottomIntroPosition && bottomIntroPosition < bottomLegendPosition,
+  'Map instructions and legend should follow the directory and resources at the bottom');
 assert(/\.ptc-map-embed__object\s*\{[^}]*width:\s*90%;/s.test(hostedPage),
   'Desktop map should be 10% smaller');
 assert(/@media \(max-width: 640px\)\s*\{[\s\S]*?\.ptc-map-embed__object\s*\{[^}]*width:\s*100%;/s.test(hostedPage),
   'Map should retain full width on small screens');
-assert(inlineCss.includes('body:has(.ptc-map-jobboardly) main h1'),
-  'JobBoardly page title should be visually hidden on the map page');
+assert(!inlineCss.includes('main h1 {'),
+  'JobBoardly page title should remain visible');
+assert(inlineCss.includes('> div:has(> h1) h1') && inlineCss.includes('background: #17316c;'),
+  'Visible JobBoardly title should be styled as part of the navy map hero');
 assert(inlineCss.includes('main .max-w-5xl:has(.ptc-map-jobboardly)'));
 assert(inlineCss.includes('main .rich-text:has(.ptc-map-jobboardly)'));
+assert(jobboardlyHtml.includes('Explore PT Compact Guides by State'));
 assert(jobboardlyHtml.includes('https://www.ptcompactstates.com/faq'));
 assert(jobboardlyHtml.includes('https://www.ptcompactstates.com/jobs'));
 assert(jobboardlyHtml.includes('https://www.ptcompactstates.com/'));
@@ -72,7 +83,7 @@ assert(mapSvg.includes('fill: #17316C !important; stroke: #FFFFFF !important;'))
 assert(mapSvg.includes('fill: #F0C14B !important;'));
 assert(mapSvg.includes('.state-label { fill: #FFFFFF; stroke: #17316C; }'));
 assert(mapSvg.includes('.state-label.active { fill: #17316C; stroke: #FFFFFF; }'));
-assert(/\.ptc-map-embed__swatch--inactive\s*\{\s*background:\s*#17316C;/i.test(hostedPage),
+assert(/\.ptc-map-jobboardly__swatch--inactive\s*\{\s*background:\s*var\(--map-navy\);/i.test(inlineCss),
   'Inactive-state legend swatch should match the map background');
 assert(mapSvg.includes('font-family: Inter, ui-sans-serif, system-ui'));
 assert(mapSvg.includes('fonts.googleapis.com/css2?family=Inter'));
@@ -125,6 +136,14 @@ const wrapperStyles = new Map([
   ['width', { value: '100%', priority: 'important' }],
   ['transform', { value: 'none', priority: 'important' }]
 ]);
+const titleStyles = new Map();
+const title = {
+  style: {
+    setProperty(name, value, priority) {
+      titleStyles.set(name, { value, priority });
+    }
+  }
+};
 activeFrame = createFrame();
 const context = {
   URL,
@@ -142,6 +161,7 @@ const context = {
     querySelector(selector) {
       if (selector === '.ptc-map-jobboardly') return wrapper;
       if (selector === '#ptc-compact-map-iframe') return activeFrame;
+      if (selector === 'main .max-w-5xl:has(.ptc-map-jobboardly) > div:has(> h1)') return title;
       return null;
     },
     addEventListener(type, listener) {
@@ -174,9 +194,12 @@ assert.equal(wrapperStyles.get('width')?.priority, 'important');
 assert.equal(wrapperStyles.get('max-width')?.value, '1024px');
 assert.equal(wrapperStyles.get('left')?.value, '50%');
 assert.equal(wrapperStyles.get('transform')?.value, 'translateX(-50%)');
+assert.equal(titleStyles.get('width')?.value, '1024px');
+assert.equal(titleStyles.get('transform')?.value, 'translateX(-50%)');
 context.document.documentElement.clientWidth = 390;
 listeners.get('resize')[0]();
 assert.equal(wrapperStyles.get('width')?.value, '390px', 'Viewport breakout should update after resize');
+assert.equal(titleStyles.get('width')?.value, '390px', 'Title breakout should update after resize');
 
 const messageListener = listeners.get('message')[0];
 messageListener({
