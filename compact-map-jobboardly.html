@@ -18,11 +18,11 @@
   line-height: 1.85;
 }
 
-body:has(.ptc-map-jobboardly) main {
+html body:has(.ptc-map-jobboardly) main {
   overflow-x: clip;
 }
 
-body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) {
+html body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) {
   width: 100% !important;
   max-width: none !important;
   margin-inline: 0 !important;
@@ -30,7 +30,7 @@ body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) {
   padding-bottom: 0 !important;
 }
 
-body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) > div:has(> h1) {
+html body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) > div:has(> h1) {
   width: 100%;
   max-width: none;
   margin: 0;
@@ -40,7 +40,7 @@ body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) > div:has
   text-align: center;
 }
 
-body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) > div:has(> h1) h1 {
+html body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) > div:has(> h1) h1 {
   margin: 0 !important;
   padding: 0 !important;
   color: #fff !important;
@@ -51,7 +51,7 @@ body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) > div:has
   line-height: 1.15;
 }
 
-body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) > div:has(> h1) p {
+html body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) > div:has(> h1) p {
   max-width: 68rem;
   margin: .75rem auto 0 !important;
   color: #dce5f5 !important;
@@ -60,14 +60,14 @@ body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) > div:has
   text-align: center;
 }
 
-body:has(.ptc-map-jobboardly) main .rich-text:has(.ptc-map-jobboardly) {
+html body:has(.ptc-map-jobboardly) main .rich-text:has(.ptc-map-jobboardly) {
   width: 100% !important;
   max-width: none !important;
   padding: 0 !important;
   margin-top: 0 !important;
 }
 
-.ptc-map-jobboardly.ptc-tb--full-bleed {
+html body:has(.ptc-map-jobboardly) .ptc-map-jobboardly.ptc-tb--full-bleed {
   position: relative !important;
   left: auto !important;
   right: auto !important;
@@ -83,7 +83,7 @@ body:has(.ptc-map-jobboardly) main .rich-text:has(.ptc-map-jobboardly) {
   background: var(--map-navy);
 }
 
-.ptc-map-jobboardly__frame iframe {
+html body:has(.ptc-map-jobboardly) .ptc-map-jobboardly__frame iframe {
   display: block;
   width: 100%;
   min-height: clamp(42rem, 74vw, 54rem);
@@ -208,7 +208,7 @@ body:has(.ptc-map-jobboardly) main .rich-text:has(.ptc-map-jobboardly) {
 }
 
 @media (max-width: 760px) {
-  .ptc-map-jobboardly__frame iframe {
+  html body:has(.ptc-map-jobboardly) .ptc-map-jobboardly__frame iframe {
     min-height: clamp(30.25rem, 130vw, 42rem);
   }
 
