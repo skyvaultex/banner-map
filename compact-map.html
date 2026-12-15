@@ -199,9 +199,22 @@
   <script>
     (() => {
       const messageType = 'ptc-compact-map:height';
-      const productionParentOrigin = 'https://www.ptcompactstates.com';
+      const productionParentOrigins = new Set([
+        'https://ptcompactstates.com',
+        'https://www.ptcompactstates.com'
+      ]);
       const isLocalPreview = ['localhost', '127.0.0.1'].includes(window.location.hostname);
-      const parentOrigin = isLocalPreview ? window.location.origin : productionParentOrigin;
+      let referrerOrigin = '';
+      try {
+        referrerOrigin = new URL(document.referrer).origin;
+      } catch {
+        referrerOrigin = '';
+      }
+      const parentOrigin = isLocalPreview
+        ? window.location.origin
+        : productionParentOrigins.has(referrerOrigin)
+          ? referrerOrigin
+          : 'https://ptcompactstates.com';
       const content = document.querySelector('#ptc-map-embed');
       let lastReportedHeight = 0;
       let reportPending = false;
