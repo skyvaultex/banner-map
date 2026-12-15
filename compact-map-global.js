@@ -44,7 +44,7 @@
     frame.style.maxWidth = '100%';
     frame.style.border = '0';
     frame.style.overflow = 'hidden';
-    frame.style.height = lastAppliedHeight > 0 ? `${lastAppliedHeight}px` : '780px';
+    frame.style.height = lastAppliedHeight > 0 ? `${lastAppliedHeight}px` : '420px';
   };
 
   const scheduleRefresh = () => {

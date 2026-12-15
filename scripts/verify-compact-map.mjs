@@ -186,7 +186,7 @@ const context = {
 };
 
 vm.runInNewContext(inlineScript, context);
-assert.equal(activeFrame.style.height, '780px');
+assert.equal(activeFrame.style.height, '420px');
 assert.equal(activeFrame.getAttribute('height'), null);
 assert.equal(activeFrame.getAttribute('scrolling'), 'no');
 assert.equal(wrapperStyles.get('width')?.value, '1024px');
@@ -236,7 +236,7 @@ assert.equal(listeners.get('message').length, listenerCount, 'Inline integration
 
 activeFrame = createFrame();
 documentListeners.get('turbo:load')[0]();
-assert.equal(activeFrame.style.height, '780px', 'Replaced JobBoardly iframe should be initialized');
+assert.equal(activeFrame.style.height, '420px', 'Replaced JobBoardly iframe should use the compact fallback height');
 
 console.log(JSON.stringify({
   directoryDestinations: 51,

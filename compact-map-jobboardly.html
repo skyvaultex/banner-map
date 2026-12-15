@@ -97,7 +97,7 @@ html body:has(.ptc-map-jobboardly) .ptc-map-jobboardly.ptc-tb--full-bleed {
 html body:has(.ptc-map-jobboardly) .ptc-map-jobboardly__frame iframe {
   display: block;
   width: 100%;
-  min-height: clamp(42rem, 74vw, 54rem);
+  min-height: 420px;
   border: 0;
   background: var(--map-navy);
 }
@@ -219,10 +219,6 @@ html body:has(.ptc-map-jobboardly) .ptc-map-jobboardly__frame iframe {
 }
 
 @media (max-width: 760px) {
-  html body:has(.ptc-map-jobboardly) .ptc-map-jobboardly__frame iframe {
-    min-height: clamp(30.25rem, 130vw, 42rem);
-  }
-
   .ptc-map-jobboardly__state-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -422,7 +418,7 @@ html body:has(.ptc-map-jobboardly) .ptc-map-jobboardly__frame iframe {
     frame.style.maxWidth = '100%';
     frame.style.border = '0';
     frame.style.overflow = 'hidden';
-    frame.style.height = lastAppliedHeight > 0 ? `${lastAppliedHeight}px` : '780px';
+    frame.style.height = lastAppliedHeight > 0 ? `${lastAppliedHeight}px` : '420px';
   };
 
   const scheduleRefresh = () => {
