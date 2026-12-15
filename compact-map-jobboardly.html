@@ -18,8 +18,19 @@
   line-height: 1.85;
 }
 
-html body:has(.ptc-map-jobboardly) main {
+html body:has(.ptc-map-jobboardly) {
   overflow-x: clip;
+}
+
+html body:has(.ptc-map-jobboardly) main#main-content,
+html body:has(.ptc-map-jobboardly) main#main-content :is(article, section, div):has(.ptc-map-jobboardly) {
+  width: 100% !important;
+  max-width: none !important;
+  margin-inline: 0 !important;
+  padding-inline: 0 !important;
+  overflow: visible !important;
+  contain: none !important;
+  clip-path: none !important;
 }
 
 html body:has(.ptc-map-jobboardly) main .max-w-5xl:has(.ptc-map-jobboardly) {
