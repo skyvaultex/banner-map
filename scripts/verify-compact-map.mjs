@@ -41,12 +41,11 @@ assert(jobboardlyHtml.includes('src="https://banner-map.vercel.app/compact-map.h
 assert(/<section class="[^"]*\bptc-tb\b[^"]*\bptc-tb--full-bleed\b[^"]*"/.test(jobboardlyHtml),
   'Map section should use the existing full-bleed utility classes');
 const mapFigurePosition = hostedPage.indexOf('<figure class="ptc-map-embed__figure">');
-const introPosition = hostedPage.indexOf('<p class="ptc-map-embed__intro">');
 const legendPosition = hostedPage.indexOf('<div class="ptc-map-embed__legend"');
-assert(mapFigurePosition >= 0 && mapFigurePosition < introPosition && introPosition < legendPosition,
-  'Map instructions and legend should appear directly below the map');
-assert(/\.ptc-map-embed__intro\s*\{[^}]*text-align:\s*center;/s.test(hostedPage),
-  'Map introduction should be centered beneath the map');
+assert(mapFigurePosition >= 0 && mapFigurePosition < legendPosition,
+  'Map caption and legend should appear directly below the map');
+assert(!hostedPage.includes('Select a state to explore its PT Compact guide'),
+  'The embedded map must not duplicate the native page introduction');
 assert(!jobboardlyHtml.includes('ptc-map-jobboardly__legend'),
   'JobBoardly HTML should not add a duplicate legend at the page footer');
 const framePosition = jobboardlyHtml.indexOf('class="ptc-map-jobboardly__frame"');
