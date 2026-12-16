@@ -7,6 +7,20 @@ const row = {
   location: 'onsite', description: { plain: 'Acute Care practice' }, links: { self: `${base}/clinical-lead` },
   categories: ['Physical Therapist (PT)', 'Travel', 'Home Health'].map(name => ({ name }))
 };
+const detailed = { ...row, title: 'LongTitle'.repeat(18), company: { ...row.company, logo: 'https://cdn.jobboardly.com/missing' },
+  arrangement: 'parttime', published_at: '2026-12-13T13:29:12-06:00',
+  salary: { schedule: 'hourly', minimum: { cents: 4250, currency_iso: 'USD' }, maximum: { cents: 5500, currency_iso: 'USD' } } };
+test('formats available listing metadata', () => {
+  const job = normalize(detailed);
+  assert.equal(job.salary, '$42.50–$55 hourly');
+  assert.equal(job.employment, 'Part-time');
+  assert.equal(job.posted, 'Dec 13, 2026');
+  assert.equal(job.logo, detailed.company.logo);
+});
+test('does not invent metadata or use third-party logos', () => {
+  const job = normalize({ ...row, published_at: 'invalid', company: { logo: 'https://example.org/logo' } });
+  for (const key of ['salary', 'posted', 'employment', 'logo']) assert.equal(job[key], '');
+});
 const pt = normalize(row);
 const ptaRow = { ...row, company: { location: 'San Diego, CA' }, categories: [{ name: 'Physical Therapist Assistant (PTA)' }] };
 const pta = normalize(ptaRow);
@@ -83,11 +97,11 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     const url = new URL(route.request().url());
     if (url.href === `${base}.json`) {
       calls++;
-      return route.fulfill({ status: calls === 1 ? 503 : 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: [...Array(12).fill(row), ptaRow] });
+      return route.fulfill({ status: calls === 1 ? 503 : 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: [detailed, ...Array(11).fill(row), ptaRow] });
     }
     if (url.origin === origin && route.request().isNavigationRequest() && url.pathname !== '/job-search-test-page.html') {
       const script = '<script defer src="/jobboardly-job-search-loader.js"></script>';
-      return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="en"><meta charset="utf-8"><title>Search</title>${script}${script}<main data-ptc-job-search></main></html>` });
+      return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="en"><meta charset="utf-8"><title>Search</title>${script}${script}<main data-controller="page"><h1>Find PT &amp; PTA Jobs</h1><div class="rich-text"><div data-ptc-job-search></div></div></main></html>` });
     }
     if (url.origin !== origin || !/^\/(job-search\.(css|js)|jobboardly-job-search-loader\.js|job-search-test-page\.html)$/.test(url.pathname)) return route.abort();
     if (url.pathname.startsWith('/job-search.')) assets++;
@@ -109,9 +123,29 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     assert.equal(calls, before + 1);
   }
   assert.equal(await page.locator('article').count(), 10);
+  assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
+  assert.equal(await page.locator('.ptc-logo').first().innerText(), 'WC');
+  assert.equal(await page.locator('.ptc-meta').innerText(), '$42.50–$55 hourly · Part-time · Posted Dec 13, 2026');
+  assert.equal(await page.locator('.ptc-compact').count(), 10);
+  for (const [selector, size] of [['article h3 a', '18px'], ['h2', '22px']]) {
+    assert.equal(await page.locator(selector).first().evaluate(el => getComputedStyle(el).fontSize), size);
+  }
   assert.ok(await page.getByLabel('Permanent (0)').isDisabled());
-  await page.getByText('Next').click();
+  const title = page.locator('article h3 a').first();
+  const decoration = () => title.evaluate(el => getComputedStyle(el).textDecorationLine);
+  assert.equal(await decoration(), 'none');
+  await title.hover();
+  assert.equal(await decoration(), 'underline');
+  const next = page.getByText('Next');
+  await next.hover();
+  await page.waitForFunction(() => {
+    const style = getComputedStyle(document.querySelector('nav button:last-child'));
+    return style.backgroundColor === 'rgb(234, 184, 40)' && style.color === 'rgb(27, 57, 126)';
+  });
+  await next.click();
   assert.equal(await page.locator('article').count(), 3);
+  assert.equal(await page.locator('.ptc-compact').count(), 2);
+  await page.waitForFunction(() => document.activeElement.matches('h2') && document.activeElement.getBoundingClientRect().top >= 0);
   await page.getByLabel('PTA (1)').check();
   assert.equal(await page.locator('article').count(), 1);
   await page.goBack();
@@ -119,13 +153,14 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   await page.goForward();
   await page.getByText('1 job · Page 1 of 1').waitFor();
   await page.getByText('Clear all').click();
-  for (const width of [1280, 375, 320]) {
+  for (const width of [1440, 768, 375, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await page.waitForFunction(wide => document.querySelector('details').open === wide, width > 760);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    if (width === 375) {
+    if (width <= 375) {
       await page.locator('summary').click();
       assert.ok(await page.locator('select').isVisible());
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.locator('summary').click();
     }
     const { violations } = await new AxeBuilder({ page }).analyze();

@@ -39,6 +39,23 @@
     return code;
   }
 
+  function salaryLabel(salary) {
+    const format = amount => {
+      if (!Number.isSafeInteger(amount?.cents) || amount.cents <= 0 || !/^[A-Z]{3}$/.test(amount.currency_iso)) return '';
+      return (amount.cents / 100).toLocaleString('en-US', {
+        style: 'currency', currency: amount.currency_iso, minimumFractionDigits: amount.cents % 100 ? 2 : 0, maximumFractionDigits: 2
+      });
+    };
+    const min = format(salary?.minimum);
+    const max = format(salary?.maximum);
+    if (!min && !max) return '';
+    const range = min && max ? (min === max ? min : `${min}–${max}`) : min ? `From ${min}` : `Up to ${max}`;
+    return [range, text(salary.schedule)].filter(Boolean).join(' ');
+  }
+
+  const employmentTypes = new Map([['fulltime', 'Full-time'], ['parttime', 'Part-time'],
+    ['contract', 'Contract'], ['temporary', 'Temporary'], ['internship', 'Internship']]);
+
   function normalize(row) {
     const title = text(row?.title);
     const url = text(row?.links?.self);
@@ -50,7 +67,14 @@
       return aliases.get(lower(name).replace(/-/g, ' ')) || name;
     }).filter(Boolean);
     const keywords = lower([title, company, location, ...categories, text(row.description?.plain)].join(' '));
-    return { title, url, company, location, state: stateOf(location), categories, keywords };
+    const logo = text(row.company?.logo);
+    const published = new Date(text(row.published_at));
+    const posted = Number.isNaN(published.getTime()) ? '' : published.toLocaleDateString('en-US', {
+      month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago'
+    });
+    return { title, url, company, location, state: stateOf(location), categories, keywords,
+      logo: logo.startsWith('https://cdn.jobboardly.com/') ? logo : '',
+      salary: salaryLabel(row.salary), employment: employmentTypes.get(row.arrangement) || '', posted };
   }
 
   function parseFeed(data) {
@@ -120,6 +144,14 @@
         <a class="ptc-native" href="${native}">Browse all jobs on JobBoardly</a>
       </section>
     </div>`;
+  // Only suppress JobBoardly's generated duplicate adjacent to this exact embed.
+  const wrapper = root.parentElement;
+  const heading = wrapper.previousElementSibling;
+  if (wrapper.matches('[data-controller="page"] > .rich-text') && heading?.matches('h1') &&
+      lower(heading.textContent) === lower(root.querySelector('h1').textContent)) {
+    heading.hidden = true;
+    if (wrapper.closest('.py-16') && wrapper.matches('.mt-8')) root.classList.add('ptc-embedded');
+  }
   const find = selector => root.querySelector(selector);
   const status = find('h2');
   const list = find('.ptc-list');
@@ -150,7 +182,10 @@
     render('pushState');
     if (focusResults) {
       if (!wide.matches) find('details').open = false;
-      status.focus();
+      if (patch.page && !('q' in patch)) {
+        status.focus({ preventScroll: true });
+        status.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      } else status.focus();
     }
   }
   function checkbox(parent, key, value) {
@@ -210,9 +245,23 @@
     }
     for (const job of items) {
       const card = add(list, 'article', '');
-      add(add(card, 'h3', ''), 'a', job.title).href = job.url;
-      add(card, 'p', [job.company, job.location || 'Location not specified'].filter(Boolean).join(' · '));
-      for (const category of job.categories) add(card, 'span', category);
+      const initials = job.company.split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase();
+      const logo = add(card, 'div', initials || '–');
+      logo.className = 'ptc-logo';
+      logo.setAttribute('aria-hidden', 'true');
+      if (job.logo) {
+        const image = new Image(48, 48);
+        image.alt = '';
+        image.onload = () => logo.replaceChildren(image);
+        image.src = job.logo;
+      }
+      const body = add(card, 'div', '');
+      add(add(body, 'h3', ''), 'a', job.title).href = job.url;
+      add(body, 'p', [job.company, job.location || 'Location not specified'].filter(Boolean).join(' · '));
+      const meta = [job.salary, job.employment, job.posted && `Posted ${job.posted}`].filter(Boolean);
+      if (meta.length) add(body, 'p', meta.join(' · ')).className = 'ptc-meta';
+      for (const category of job.categories) add(body, 'span', category);
+      if (active.has(job.state)) add(body, 'span', 'Compact State').className = 'ptc-compact';
     }
     nav.replaceChildren();
     if (pages > 1) {
