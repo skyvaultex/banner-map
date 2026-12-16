@@ -107,7 +107,16 @@ const interactionCheck = await evaluate(`(() => {
   const stateClearsLabel = labelLink?.classList.contains('is-hovered') === false;
 
   const ctas = Array.from(document.querySelectorAll('.actions .button'));
-  const chips = Array.from(document.querySelectorAll('.chip'));
+  const search = 'https://www.ptcompactstates.com/custom-job-search';
+  const linksTo = (link, url) => link?.getAttribute('href') === url && link.getAttribute('target') === '_top';
+  const chipsMatch = (id, key, values) => {
+    const links = Array.from(document.querySelectorAll('#' + id + ' + .chips a'));
+    return links.length === values.length && values.every(value => {
+      const link = links.find(item => item.textContent.trim() === value);
+      return linksTo(link, search + '?' + new URLSearchParams({ [key]: value }));
+    });
+  };
+  const states = Array.from(document.querySelectorAll('.us-map a[data-state]'));
 
   return {
     labelHighlightsState,
@@ -117,9 +126,11 @@ const interactionCheck = await evaluate(`(() => {
     ctaLinksPreserved: ctas.length === 2 && ctas.every(link => link.target === '_top') &&
       ctas.find(link => link.textContent.trim() === 'Speak with a Recruiter')?.href === 'https://www.ptcompactstates.com/contact-recruiter' &&
       ctas.find(link => link.textContent.trim() === 'Contact Us')?.href === 'https://www.ptcompactstates.com/contact-us',
-    chipLinksPreserved: chips.length === 9 && chips.every((link) => (
-      link.href === 'https://www.ptcompactstates.com/jobs' && link.target === '_top'
-    ))
+    workLinks: chipsMatch('ptc-popular-jobs', 'work', ['Travel', 'Per Diem', 'Temp to Perm', 'Permanent']),
+    settingLinks: chipsMatch('ptc-popular-specialties', 'setting', ['Skilled Nursing', 'Acute Care', 'Home Health', 'Outpatient', 'Rehab']),
+    stateLinks: states.length === 60 && new Set(states.map(link => link.dataset.state)).size === 51 &&
+      states.every(link => linksTo(link, search + '?state=' + link.dataset.state)),
+    browseAll: linksTo(document.querySelector('.map-fallback a'), search)
   };
 })()`);
 

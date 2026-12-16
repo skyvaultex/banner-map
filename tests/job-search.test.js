@@ -91,10 +91,12 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   const context = await browser.newContext();
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  const origin = 'https://preview.test';
+  const origin = new URL(base).origin;
   let calls = 0, assets = 0;
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (url.href === 'https://banner.test/') return route.fulfill({ path: path.join(__dirname, '..', 'index.html') });
+    if (url.href === `${origin}/`) return route.fulfill({ contentType: 'text/html', body: '<iframe width="1100" height="1000" src="https://banner.test/"></iframe>' });
     if (url.href === `${base}.json`) {
       calls++;
       return route.fulfill({ status: calls === 1 ? 503 : 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: [detailed, ...Array(11).fill(row), ptaRow] });
@@ -166,6 +168,40 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     const { violations } = await new AxeBuilder({ page }).analyze();
     assert.deepEqual(violations.map(v => [v.id, v.nodes.map(n => n.target)]), []);
   }
+  // Exercise top-level navigation from the cross-origin homepage embed.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const search = `${origin}/custom-job-search`;
+  for (const [selector, query] of [
+    ['[data-filter-intent="travel"]', '?work=Travel'],
+    ['[data-filter-intent="home-health"]', '?setting=Home+Health'],
+    ['.us-map a[data-state="TX"]', '?state=TX'],
+    ['.map-fallback a', '']
+  ]) {
+    await page.goto(`${origin}/`);
+    const link = page.frameLocator('iframe').locator(selector);
+    await link.focus();
+    await link.press('Enter');
+    await page.waitForURL(search + query);
+    for (const refresh of [false, true]) {
+      if (refresh) await page.reload();
+      await page.getByText(query ? '12 jobs · Page 1 of 2' : '13 jobs · Page 1 of 2').waitFor();
+      assert.equal(page.url(), search + query);
+      if (query === '?state=TX') assert.equal(await page.locator('select').inputValue(), 'TX');
+      else if (query) assert.ok(await page.locator('input:checked').first().isChecked());
+    }
+  }
+  await page.goto(search + '?work=Per+Diem');
+  await page.getByText('No matching jobs').waitFor();
+  await page.getByRole('button', { name: 'Remove Per Diem' }).click();
+  await page.getByLabel('Travel (12)').check();
+  await page.locator('select').selectOption('TX');
+  await page.getByLabel('Home Health (12)').check();
+  await page.reload();
+  await page.getByText('12 jobs · Page 1 of 2').waitFor();
+  assert.equal(await page.locator('input:checked').count(), 2);
+  assert.equal(await page.locator('select').inputValue(), 'TX');
+  await page.getByText('Clear all').click();
+  assert.equal(page.url(), search);
   await page.goto(`${origin}/job-search-test-page.html`);
   await page.getByRole('searchbox').fill('no matches');
   await page.getByRole('searchbox').press('Enter');
