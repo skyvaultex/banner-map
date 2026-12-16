@@ -1,0 +1,201 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { classify } from '../scripts/job-categorization/classifier.mjs';
+import { createClient } from '../scripts/job-categorization/client.mjs';
+import { sync, preview, isActive, parseArgs, verifyUpdate } from '../scripts/job-categorization/sync.mjs';
+
+for (const [title, plain, expected] of [
+  ['Physical Therapist - Per Diem', null, ['Per Diem']],
+  ['Outpatient Physical Therapist - PRN', '', ['Per Diem', 'Outpatient']],
+  ['PTA Home Health', undefined, ['Home Health']],
+  ['Float Physical Therapist Assistant (Per-Diem)', '', ['Per Diem']],
+  ['Physical Therapist - Full-time', 'Full-time role. Part-time and PRN options available.', []],
+  ['PT', 'Travel benefits and PRN opportunities. Rehabilitation is our mission.', []],
+  ['Physical Therapist', 'Company/Brand: PRN Physical Therapy Location: Dallas. Physical Rehabilitation Network (PRN)', []],
+  ['PT', 'ConVerdia staffing temporary and permanent jobs. Travel reimbursement.', []],
+  ['PT - Travel between clinics', 'PT travel mileage covered', []],
+  ['Physical Therapist - Full Time', 'PRN Physical Therapist also needed.', []],
+  ['PT - Travel Required', 'Some travel to clinics required.', []],
+  ['PTA (SNF) - contract-to-hire', '', ['Temp to Perm', 'Skilled Nursing']],
+  ['PTA temp-to-permanent', '', ['Temp to Perm']],
+  ['Travel PT – Acute-Care', 'Outpatient PT experience preferred.', ['Travel', 'Acute Care']],
+  ['PERMANENT PT', 'We offer PRN options.', ['Permanent']],
+  ['PT', 'Seeking a PRN licensed Physical Therapist. Setting: Home Health.', ['Per Diem', 'Home Health']],
+  ['PT', 'You will work across skilled nursing, assisted living, and outpatient therapy.', ['Skilled Nursing', 'Outpatient']],
+  ['PT', 'Experience in inpatient rehabilitation preferred.', []],
+  ['PT', 'In a modern inpatient rehabilitation hospital.', ['Rehab']],
+  ['PT', 'Join our rehabilitation team at Upstream Rehabilitation.', []],
+  ['PT', 'Physical Therapist – Outpatient Ortho. Full-time, part-time, and PRN.', ['Outpatient']],
+  ['PT', 'Full time position.', []],
+  ['PT - Permanent or PRN', '', []],
+  ['PT', 'Job Type: Travel. Job Type: Permanent.', []]
+]) test(`${title}: ${plain}`, () => {
+  const result = classify({ title, description: { plain } });
+  assert.deepEqual(result.evidence.map(e => e.category), expected);
+  if (!expected.length) assert.ok(result.review.length);
+});
+
+test('company branding does not count as a rehab setting', () => {
+  const result = classify({ title: 'PT - City Rehabilitation Hospital', company_name: 'City Rehabilitation Hospital', plain_description: 'Welcome to City Rehabilitation Hospital.' });
+  assert.deepEqual(result.evidence, []);
+});
+
+test('public feed has no invented IDs and preserves existing categories', () => {
+  const result = preview([{ title: 'Outpatient PT - PRN', categories: [{ name: 'Outpatient' }, { name: 'PT' }] }]);
+  assert.equal(result.rows[0].id, null);
+  assert.deepEqual(result.rows[0].additions, ['Per Diem']);
+});
+const categories = [{ id: 10, name: 'Physical Therapist (PT)' }, { id: 11, name: 'Manual spotlight' },
+  { id: 12, name: 'Outpatient' }, { id: 13, name: 'Per Diem' }];
+const job = { id: 42, state: 'published', published_at: '2025-01-01T00:00:00Z', expires_at: null, title: 'Physical Therapist - PRN', plain_description: 'Setting: Outpatient',
+  category_ids: [10, 11], categories: categories.slice(0, 2).map(c => c.name) };
+const client = request => createClient({ key: 'fixture', request, sleep: async () => {} });
+const page = (number, id) => Response.json({ jobs: [{ ...job, id }], meta: { current_page: number, total_pages: 2, total_count: 2 } });
+
+test('documented request shapes, pagination and default read-only behavior', async () => {
+  const calls = [];
+  const result = await sync(client(async (url, options) => {
+    assert.equal(options.method, 'GET');
+    assert.equal(options.headers.Authorization, 'Bearer fixture');
+    calls.push(url);
+    return calls.length === 1 ? Response.json({ categories }) : page(calls.length - 1, calls.length);
+  }));
+  assert.deepEqual(calls, ['/categories', '/jobs?state=published&page=1&per=50', '/jobs?state=published&page=2&per=50'].map(p => 'https://api.jobboardly.com/v1' + p));
+  assert.equal(result.totals.proposed, 2);
+  assert.equal(result.totals.applied, 0);
+});
+test('mock write preserves manual IDs, unions uniquely, second pass makes no changes', async () => {
+  let current = job, writes = 0;
+  const mock = client(async (url, options) => {
+    if (url.endsWith('/categories')) return Response.json({ categories });
+    if (url.includes('?')) return Response.json({ jobs: [current], meta: { current_page: 1, total_pages: 1, total_count: 1 } });
+    assert.equal(url, 'https://api.jobboardly.com/v1/jobs/42');
+    if (options.method === 'PATCH') {
+      writes++;
+      assert.deepEqual(JSON.parse(options.body), { category_ids: [10, 11, 13, 12] });
+      current = { ...job, category_ids: [10, 11, 13, 12], categories: [...job.categories, 'Per Diem', 'Outpatient'] };
+    }
+    return Response.json(current);
+  });
+  await sync(mock, { apply: true });
+  assert.equal((await sync(mock, { apply: true })).totals.unchanged, 1);
+  assert.equal(writes, 1);
+});
+test('missing or ambiguous catalog names are never guessed', async () => {
+  const report = await sync({ categories: async () => [...categories.slice(0, 3), { id: 15, name: 'outpatient' }], jobs: async () => [job] });
+  assert.equal(report.totals.proposed, 0);
+  assert.equal(report.rows[0].review.length, 2);
+});
+test('stale manual edits stop a mock write', async () => {
+  await assert.rejects(sync({ categories: async () => categories, jobs: async () => [job],
+    job: async () => ({ ...job, category_ids: [10], categories: job.categories.slice(0, 1) }) }, { apply: true }), /changed/);
+});
+test('incomplete category data fails closed', async () => {
+  await assert.rejects(sync({ categories: async () => categories, jobs: async () => [{ ...job, category_ids: undefined }] }), /inconsistent/);
+});
+test('repeated page aborts', async () => assert.rejects(client(async () => page(1, 42)).jobs(), /pagination/));
+test('401 fails without exposing response text', async () => {
+  await assert.rejects(client(async () => new Response('secret', { status: 401 })).categories(), e => /401/.test(e.message) && !e.message.includes('secret'));
+});
+test('429 honors Retry-After, server errors back off', async () => {
+  const waits = [];
+  const api = createClient({ key: 'fixture', sleep: async ms => waits.push(ms), request: async () => {
+    if (!waits.length) return new Response('', { status: 429, headers: { 'Retry-After': '4' } });
+    if (waits.length === 1) return new Response('', { status: 503 });
+    return Response.json({ categories });
+  } });
+  assert.deepEqual(await api.categories(), categories);
+  assert.deepEqual(waits, [4000, 2000]);
+});
+test('no replay on failed PATCH', async () => {
+  let calls = 0;
+  await assert.rejects(client(async () => { calls++; return new Response('', { status: 409 }); }).update(42, [10]), /409/);
+  assert.equal(calls, 1);
+});
+
+const instant = '2026-12-16T12:00:00Z';
+for (const state of ['draft', 'expired', 'pending', 'rejected', 'reported', 'unpublished', undefined]) {
+  test(`exclude state ${state}`, () => assert.equal(isActive({ ...job, state }), false));
+}
+for (const [label, fields, expected] of [
+  ['publication at cutoff, no expiry', { published_at: instant }, true],
+  ['scheduled publication', { published_at: '2026-12-16T12:00:01Z' }, false],
+  ['unknown publication', { published_at: null }, false],
+  ['malformed publication', { published_at: 'invalid' }, false],
+  ['expired despite published state', { expires_at: '2026-12-16T05:59:59-06:00' }, false],
+  ['expiry at cutoff', { expires_at: instant }, false],
+  ['future expiry', { expires_at: '2026-12-16T12:00:01Z' }, true],
+  ['missing expiry field', { expires_at: undefined }, false],
+  ['malformed expiry', { expires_at: 'invalid' }, false]
+]) test(label, () => assert.equal(isActive({ ...job, ...fields }, Date.parse(instant)), expected));
+
+test('exclude inactive listings before planning and surface unresolved category IDs', async () => {
+  const result = await sync({ categories: async () => categories, jobs: async () => [job,
+    { ...job, id: 43, state: 'draft' }, { ...job, id: 44, expires_at: '2025-02-01T00:00:00Z' }] });
+  assert.deepEqual(result.rows.map(row => row.id), [42]);
+  assert.equal(result.totals.excluded, 2);
+  assert.equal(result.totals.proposed, 1);
+  assert.equal(Object.keys(result.requiredCategoryIds).length, 9);
+  assert.equal(result.requiredCategoryIds.Outpatient, 12);
+  assert.equal(result.requiredCategoryIds.Travel, null);
+});
+
+test('single-job CLI never enumerates the board or writes a different record', async () => {
+  const calls = [];
+  const api = client(async (url, options) => {
+    const path = new URL(url).pathname;
+    calls.push(`${options.method} ${path}`);
+    if (path === '/v1/categories') return Response.json({ categories });
+    assert.equal(path, '/v1/jobs/42');
+    return Response.json(calls.includes('PATCH /v1/jobs/42') ? { ...job, category_ids: [10, 11, 13, 12], categories: [...job.categories, 'Per Diem', 'Outpatient'] } : job);
+  });
+  const result = await sync(api, parseArgs(['--apply', '--job-id', '42']));
+  assert.equal(result.totals.applied, 1);
+  assert.deepEqual(calls, ['GET /v1/categories', 'GET /v1/jobs/42', 'GET /v1/jobs/42', 'PATCH /v1/jobs/42', 'GET /v1/jobs/42']);
+});
+test('targeted mode defaults to dry run and excludes inactive targets', async () => {
+  const api = { categories: async () => categories, job: async id => ({ ...job, id, state: 'expired' }) };
+  const opts = parseArgs(['--job-id=42']);
+  assert.equal(opts.apply, false);
+  assert.equal((await sync(api, opts)).totals.excluded, 1);
+  assert.equal((await sync(api, { ...opts, apply: true })).totals.applied, 0);
+});
+test('wrong job returned on either read always stops before PATCH', async () => {
+  for (const wrongRead of [1, 2]) {
+    let reads = 0, writes = 0;
+    const api = { categories: async () => categories, job: async () => ({ ...job, id: ++reads === wrongRead ? 43 : 42 }), update: () => writes++ };
+    await assert.rejects(sync(api, { apply: true, jobId: 42 }), /Unexpected job ID|changed/);
+    assert.equal(writes, 0);
+  }
+});
+test('invalid or repeated selectors cannot silently fall back to bulk mode', () => {
+  for (const value of ['', '0', '-1', '1.5', '42,43', '1e2', '9007199254740992', '--apply']) {
+    assert.throws(() => parseArgs(['--apply', '--job-id', value]));
+  }
+  assert.throws(() => parseArgs(['--apply', '--job-id']));
+  assert.throws(() => parseArgs(['--job-id=42', '--job-id', '43', '--apply']));
+  assert.throws(() => parseArgs(['--public', '--job-id', '42']));
+  assert.throws(() => parseArgs(['--dry-run', '--apply', '--job-id', '42']));
+});
+
+const namesById = new Map(categories.map(c => [c.id, c.name]));
+const before = { ...job, updated_at: '2026-01-01T00:00:00Z', company: { name: 'Clinic' } };
+const after = { ...before, updated_at: '2026-01-02T00:00:00Z', category_ids: [10, 12, 11, 13],
+  categories: [10, 12, 11, 13].map(id => namesById.get(id)) };
+test('server timestamp changes and category reordering are permitted', () => {
+  verifyUpdate(before, after, [10, 11, 13, 12], namesById);
+});
+for (const field of [{ title: 'Other title' }, { company: { name: 'Different' } }, { salary_min: 5 },
+  { id: 100 }, { state: 'draft' }, { published_at: null }, { category_ids: [10, 12, 13] }, { categories: [] }]) {
+  test(`reject unexpected ${Object.keys(field)[0]} change`, () => {
+    assert.throws(() => verifyUpdate(before, { ...after, ...field }, after.category_ids, namesById));
+  });
+}
+test('independent GET detects removed field and stops before next job', async () => {
+  let writes = 0;
+  const { company, ...missing } = after;
+  const api = { categories: async () => categories, jobs: async () => [before, { ...before, id: 43 }],
+    job: async () => writes ? missing : before, update: async () => { writes++; return after; } };
+  await assert.rejects(sync(api, { apply: true }), /company/);
+  assert.equal(writes, 1);
+});

@@ -1,0 +1,79 @@
+name: Job categorization
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Read only (uncheck to apply one bounded window)'
+        type: boolean
+        default: true
+        required: true
+      full_scan:
+        description: 'Read all published pages (dry run only)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jobboardly-production-categorization
+  cancel-in-progress: false
+
+jobs:
+  categorize:
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      ((github.event_name == 'workflow_dispatch' && inputs.dry_run) ||
+      (vars.JOB_CATEGORIZATION_ENABLED == 'true' && !inputs.full_scan))
+    runs-on: ubuntu-slim
+    timeout-minutes: 12
+    environment: job-categorization
+    env:
+      CATEGORIZATION_WRITE: ${{ vars.JOB_CATEGORIZATION_ENABLED == 'true' && (github.event_name == 'schedule' || !inputs.dry_run) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Restore non-sensitive page hint
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ptc-page
+          key: ptc-page-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ptc-page-v1-
+      - name: Validate and plan
+        id: plan
+        env:
+          JOBBOARDLY_API_KEY: ${{ secrets.JOBBOARDLY_API_KEY }}
+          CATEGORY_ROLLBACK_KEY: ${{ env.CATEGORIZATION_WRITE == 'true' && secrets.CATEGORY_ROLLBACK_KEY || '' }}
+          FULL_SCAN: ${{ inputs.full_scan }}
+        run: node scripts/job-categorization/scheduled.mjs plan
+      - name: Persist encrypted rollback before any PATCH
+        if: steps.plan.outputs.snapshot != ''
+        id: backup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: category-rollback-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rollback.enc
+          if-no-files-found: error
+          retention-days: 30
+      - name: Apply and independently verify
+        if: steps.plan.outputs.snapshot != ''
+        env:
+          JOBBOARDLY_API_KEY: ${{ secrets.JOBBOARDLY_API_KEY }}
+          CATEGORY_ROLLBACK_KEY: ${{ secrets.CATEGORY_ROLLBACK_KEY }}
+          ARTIFACT_ID: ${{ steps.backup.outputs.artifact-id }}
+          SNAPSHOT_DIGEST: ${{ steps.plan.outputs.snapshot }}
+        run: node scripts/job-categorization/scheduled.mjs apply
+      - name: Advance only after successful completion
+        if: success() && env.CATEGORIZATION_WRITE == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ptc-page
+          key: ptc-page-v1-${{ github.run_id }}-${{ github.run_attempt }}
