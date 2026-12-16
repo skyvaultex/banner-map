@@ -114,9 +114,9 @@ const interactionCheck = await evaluate(`(() => {
     labelClearsState,
     stateHighlightsLabel,
     stateClearsLabel,
-    ctaLinksPreserved: ctas.length === 2 && ctas.every((link) => (
-      link.href === 'https://www.ptcompactstates.com/contact' && link.target === '_top'
-    )),
+    ctaLinksPreserved: ctas.length === 2 && ctas.every(link => link.target === '_top') &&
+      ctas.find(link => link.textContent.trim() === 'Speak with a Recruiter')?.href === 'https://www.ptcompactstates.com/contact-recruiter' &&
+      ctas.find(link => link.textContent.trim() === 'Contact Us')?.href === 'https://www.ptcompactstates.com/contact-us',
     chipLinksPreserved: chips.length === 9 && chips.every((link) => (
       link.href === 'https://www.ptcompactstates.com/jobs' && link.target === '_top'
     ))
