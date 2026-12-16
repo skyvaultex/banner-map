@@ -1,0 +1,259 @@
+(() => {
+  'use strict';
+  const native = 'https://www.ptcompactstates.com/jobs';
+  // PT Compact Commission, https://ptcompact.org/ptc-states, 2026-12-15. Issuing only.
+  const active = new Set('AL AK AZ AR CO CT DE DC GA IN IA KS KY LA MD MS MO MT NE NV NH NJ NC ND OH OK OR PA SC SD TN TX UT VT VA WA WV WI'.split(' '));
+  const codes = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR VI'.split(' ');
+  const names = 'Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|Puerto Rico|U.S. Virgin Islands'.split('|');
+  const states = new Map(codes.map((code, i) => [code, names[i]]));
+  const text = value => typeof value === 'string' ? value.trim() : '';
+  const lower = value => text(value).toLowerCase();
+  const groups = { profession: 'Profession', work: 'Work arrangement', setting: 'Practice setting' };
+  const work = ['Travel', 'Per Diem', 'Temp to Perm', 'Permanent'];
+  const setting = ['Skilled Nursing', 'Acute Care', 'Home Health', 'Outpatient', 'Rehab'];
+  const aliases = new Map([...work, ...setting, 'PT', 'PTA'].map(name => [lower(name), name]));
+  for (const [name, code] of [['Physical Therapist', 'PT'], ['Physical Therapist Assistant', 'PTA']]) {
+    aliases.set(lower(name), code);
+    aliases.set(lower(`${name} (${code})`), code);
+  }
+
+  function stateOf(location) {
+    const parts = text(location).split(',').map(s => s.trim());
+    const us = /^(United States( of America)?|USA|US)$/i.test(parts.at(-1));
+    if (us) parts.pop();
+    if (parts.length > 2 || parts.some(p => !p || /[;|/&]|\s(?:or|and)\s/i.test(p))) return '';
+    const region = parts.pop().replace(/\s+\d{5}(-\d{4})?$/, '');
+    // A bare city like Washington or New York is not reliable state evidence.
+    const code = codes.find(key => key === region.toUpperCase() || lower(states.get(key)) === lower(region));
+    if (!code) return '';
+    if (!parts.length) {
+      if (states.has(region)) return code;
+      if (!us || ['washington', 'new york'].includes(lower(region))) return '';
+    } else {
+      const city = parts[0];
+      // Reject lists of states, but allow common city/state pairs like Washington, DC.
+      if (states.has(city.toUpperCase())) return '';
+      const other = codes.find(key => lower(states.get(key)) === lower(city));
+      if (other && other !== code && !(other === 'WA' && code === 'DC')) return '';
+    }
+    return code;
+  }
+
+  function normalize(row) {
+    const title = text(row?.title);
+    const url = text(row?.links?.self);
+    if (!title || !/^https:\/\/www\.ptcompactstates\.com\/jobs\/[^/?#\s]+/.test(url)) return null;
+    const company = text(row.company?.name);
+    const location = text(row.company?.location);
+    const categories = (Array.isArray(row.categories) ? row.categories : []).map(item => {
+      const name = text(item?.name);
+      return aliases.get(lower(name).replace(/-/g, ' ')) || name;
+    }).filter(Boolean);
+    const keywords = lower([title, company, location, ...categories, text(row.description?.plain)].join(' '));
+    return { title, url, company, location, state: stateOf(location), categories, keywords };
+  }
+
+  function parseFeed(data) {
+    if (!Array.isArray(data)) throw new Error('Unexpected feed format');
+    const jobs = data.map(normalize).filter(Boolean);
+    if (data.length && !jobs.length) throw new Error('No valid listings');
+    return jobs;
+  }
+
+  function optionsFor(jobs) {
+    const profession = new Set(['PT', 'PTA']);
+    for (const job of jobs) for (const name of job.categories) {
+      if (/\b(therapist|therapist assistant|pathologist|audiologist|nurse|physician|technician|trainer|psychologist|dietitian|chiropractor)( \([a-z]+\))?$|^(OT|OTA|COTA|SLP|RN)$/i.test(name)) profession.add(name);
+    }
+    return { profession: [...profession], work, setting };
+  }
+
+  function matches(job, filters, skip) {
+    return (!filters.q || job.keywords.includes(lower(filters.q))) &&
+      (!filters.state || filters.state === job.state) && (!filters.compact || active.has(job.state)) &&
+      Object.keys(groups).every(key => key === skip || !filters[key]?.length ||
+        filters[key].some(value => job.categories.includes(value)));
+  }
+
+  function paginate(jobs, requested, size = 10) {
+    const pages = Math.max(1, Math.ceil(jobs.length / size));
+    const page = Number.isSafeInteger(requested) ? Math.min(pages, Math.max(1, requested)) : 1;
+    return { page, pages, items: jobs.slice((page - 1) * size, page * size) };
+  }
+
+  function readFilters(url, options) {
+    const p = new URL(url).searchParams;
+    const state = p.get('state');
+    const filters = { q: text(p.get('q')), state: states.has(state) ? state : '', compact: p.get('compact') === '1', page: Number(p.get('page')) || 1 };
+    for (const key of Object.keys(groups)) filters[key] = options[key].filter(value => p.getAll(key).includes(value));
+    return filters;
+  }
+
+  function writeFilters(href, filters) {
+    const url = new URL(href);
+    for (const [key, value] of Object.entries(filters)) {
+      url.searchParams.delete(key);
+      if (!value || (key === 'page' && value === 1)) continue;
+      for (const item of Array.isArray(value) ? value : [value]) url.searchParams.append(key, item === true ? '1' : item);
+    }
+    return url.href;
+  }
+
+  if (typeof module !== 'undefined' && module.exports && typeof document === 'undefined') {
+    module.exports = { stateOf, active, normalize, parseFeed, optionsFor, matches, paginate, readFilters, writeFilters };
+    return;
+  }
+
+  const root = document.querySelector('[data-ptc-job-search]');
+  if (!root || root.dataset.ready) return;
+  root.dataset.ready = 'true';
+  root.innerHTML = `
+    <header><h1>Find PT &amp; PTA jobs</h1>
+      <form role="search"><input type="search" aria-label="Keywords" placeholder="Job title, company or keyword"><button>Search</button></form>
+    </header>
+    <div class="ptc-layout">
+      <details><summary>Filters</summary><div class="ptc-fields"></div></details>
+      <section aria-label="Search results">
+        <div class="ptc-chips"></div>
+        <h2 aria-live="polite" aria-atomic="true" tabindex="-1"></h2>
+        <div class="ptc-list"></div><nav aria-label="Results pages"></nav>
+        <a class="ptc-native" href="${native}">Browse all jobs on JobBoardly</a>
+      </section>
+    </div>`;
+  const find = selector => root.querySelector(selector);
+  const status = find('h2');
+  const list = find('.ptc-list');
+  const chips = find('.ptc-chips');
+  const fields = find('.ptc-fields');
+  const nav = find('nav');
+  const input = find('input');
+  const wide = matchMedia('(min-width: 761px)');
+  const layout = () => { find('details').open = wide.matches; };
+  wide.addEventListener('change', layout);
+  layout();
+  let jobs, options, filters;
+
+  function add(parent, tag, content) {
+    const node = document.createElement(tag);
+    node.textContent = content;
+    parent.append(node);
+    return node;
+  }
+  function button(parent, label, action) {
+    const node = add(parent, 'button', label);
+    node.type = 'button';
+    node.onclick = action;
+    return node;
+  }
+  function update(patch, focusResults = false) {
+    filters = { ...filters, page: 1, ...patch };
+    render('pushState');
+    if (focusResults) {
+      if (!wide.matches) find('details').open = false;
+      status.focus();
+    }
+  }
+  function checkbox(parent, key, value) {
+    const label = add(parent, 'label', '');
+    const box = add(label, 'input', '');
+    box.type = 'checkbox';
+    box.dataset.key = key;
+    box.value = value;
+    add(label, 'span', value);
+    box.onchange = () => update({ [key]: key === 'compact' ? box.checked : box.checked ?
+      [...filters[key], value] : filters[key].filter(item => item !== value) });
+  }
+  function buildFields() {
+    const label = add(fields, 'label', 'State or jurisdiction');
+    const select = add(label, 'select', '');
+    select.add(new Option('All locations', ''));
+    for (const [code, name] of states) select.add(new Option(name, code));
+    select.onchange = () => update({ state: select.value });
+    checkbox(fields, 'compact', 'Compact Jobs Only');
+    add(fields, 'small', 'Locations issuing Compact privileges. Individual eligibility varies.');
+    for (const [key, title] of Object.entries(groups)) {
+      const group = add(fields, 'fieldset', '');
+      add(group, 'legend', title);
+      for (const value of options[key]) checkbox(group, key, value);
+    }
+  }
+  function render(method) {
+    const results = jobs.filter(job => matches(job, filters));
+    const { page, pages, items } = paginate(results, filters.page);
+    filters.page = page;
+    const url = writeFilters(location.href, filters);
+    if (url !== location.href) history[method](history.state, '', url);
+    input.value = filters.q;
+    find('select').value = filters.state;
+    chips.replaceChildren();
+    const chip = (value, patch) => button(chips, `${value} ×`, () => update(patch, true)).setAttribute('aria-label', `Remove ${value}`);
+    if (filters.q) chip(filters.q, { q: '' });
+    if (filters.state) chip(states.get(filters.state), { state: '' });
+    for (const box of fields.querySelectorAll('input')) {
+      const { key } = box.dataset;
+      const value = box.value;
+      const compact = key === 'compact';
+      box.checked = compact ? filters.compact : filters[key].includes(value);
+      if (box.checked) chip(value, { [key]: compact ? false : filters[key].filter(v => v !== value) });
+      if (!compact) {
+        const count = jobs.filter(job => job.categories.includes(value) && matches(job, filters, key)).length;
+        box.disabled = !count && !box.checked;
+        box.nextElementSibling.textContent = `${value} (${count})`;
+      }
+    }
+    if (chips.childElementCount) button(chips, 'Clear all', () => update(readFilters(native, options), true));
+    status.textContent = results.length ? `${results.length} ${results.length === 1 ? 'job' : 'jobs'} · Page ${page} of ${pages}` : 'No matching jobs';
+    list.replaceChildren();
+    if (!items.length) {
+      add(list, 'p', 'Try fewer filters or a different keyword.');
+      button(list, 'Refresh listings', load);
+    }
+    for (const job of items) {
+      const card = add(list, 'article', '');
+      add(add(card, 'h3', ''), 'a', job.title).href = job.url;
+      add(card, 'p', [job.company, job.location || 'Location not specified'].filter(Boolean).join(' · '));
+      for (const category of job.categories) add(card, 'span', category);
+    }
+    nav.replaceChildren();
+    if (pages > 1) {
+      const go = (title, number) => button(nav, title, () => update({ page: number }, true));
+      go('Previous', page - 1).disabled = page === 1;
+      for (let i = 1; i <= pages; i++) {
+        const link = go(i, i);
+        link.setAttribute('aria-label', `Page ${i}`);
+        if (i === page) link.setAttribute('aria-current', 'page');
+      }
+      go('Next', page + 1).disabled = page === pages;
+    }
+  }
+  function restore() {
+    if (!jobs) return;
+    filters = readFilters(location.href, options);
+    render('replaceState');
+  }
+  find('form').onsubmit = event => {
+    event.preventDefault();
+    if (jobs) update({ q: input.value.trim() }, true);
+  };
+  window.addEventListener('popstate', restore);
+  async function load() {
+    jobs = null;
+    for (const node of [fields, chips, nav, list]) node.replaceChildren();
+    status.textContent = 'Loading jobs…';
+    find('details').hidden = input.disabled = find('form button').disabled = true;
+    try {
+      const response = await fetch(`${native}.json`, { credentials: 'omit', signal: AbortSignal.timeout(20000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      jobs = parseFeed(await response.json());
+    } catch {
+      status.textContent = 'Unable to load jobs. Please try again.';
+      button(list, 'Retry', load);
+      return;
+    }
+    options = optionsFor(jobs);
+    buildFields();
+    find('details').hidden = input.disabled = find('form button').disabled = false;
+    restore();
+  }
+  load();
+})();
