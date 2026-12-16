@@ -85,7 +85,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
       calls++;
       return route.fulfill({ status: calls === 1 ? 503 : 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: [...Array(12).fill(row), ptaRow] });
     }
-    if (url.pathname.startsWith('/s/') || url.pathname === '/jobs') {
+    if (url.origin === origin && route.request().isNavigationRequest() && url.pathname !== '/job-search-test-page.html') {
       const script = '<script defer src="/jobboardly-job-search-loader.js"></script>';
       return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="en"><meta charset="utf-8"><title>Search</title>${script}${script}<main data-ptc-job-search></main></html>` });
     }
@@ -93,13 +93,21 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     if (url.pathname.startsWith('/job-search.')) assets++;
     return route.fulfill({ path: path.join(__dirname, '..', url.pathname) });
   });
-  await page.goto(`${origin}/jobs`);
-  assert.equal(assets, 0);
-  await page.goto(`${origin}/s/custom-job-search`);
+  for (const path of ['/jobs', '/custom-job-search/extra', '/s/custom-job-search-old']) {
+    await page.goto(origin + path);
+    assert.equal(assets, 0);
+  }
+  await page.goto(`${origin}/custom-job-search`);
   await page.getByText('Retry').click();
   await page.getByText('13 jobs · Page 1 of 2').waitFor();
   assert.equal(assets, 2);
   assert.equal(calls, 2);
+  for (const path of ['/custom-job-search/', '/s/custom-job-search', '/s/custom-job-search/']) {
+    const before = calls;
+    await page.goto(origin + path);
+    await page.getByText('13 jobs · Page 1 of 2').waitFor();
+    assert.equal(calls, before + 1);
+  }
   assert.equal(await page.locator('article').count(), 10);
   assert.ok(await page.getByLabel('Permanent (0)').isDisabled());
   await page.getByText('Next').click();

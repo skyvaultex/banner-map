@@ -1,5 +1,5 @@
 (() => {
-  if (!/^\/s\/custom-job-search\/?$/.test(location.pathname)) return;
+  if (!/^\/(?:s\/)?custom-job-search\/?$/.test(location.pathname)) return;
   const mount = document.querySelector('[data-ptc-job-search]');
   if (!mount || mount.dataset.loading || mount.dataset.ready) return;
   const base = document.currentScript.src;

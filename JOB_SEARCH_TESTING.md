@@ -9,7 +9,7 @@ From the repository root run `python -m http.server 8000 --bind 127.0.0.1` and o
 This static repository has no `vercel.json`, package build, or previous `public/` directory. The current site serves `/index.html` and `/compact-map.html` directly from root (HTTP 200 verified). To follow that layout, `job-search.js` and `job-search.css` are siblings of the loader at repository root, not under `public/`. The preview uses relative links and the loader resolves both assets against its own script URL. The new URLs have not been deployed or verified on Vercel.
 
 1. After separately approving and completing hosting, check `https://banner-map.vercel.app/job-search-test-page.html`, `/job-search.js`, `/job-search.css` and `/jobboardly-job-search-loader.js` on that origin. Confirm correct MIME types, not an HTML fallback. For a preview deployment substitute its actual hostname throughout.
-2. Create a separate JobBoardly page with the exact pathname `/s/custom-job-search` on `www.ptcompactstates.com`. Do not edit the native `/jobs` page. Keep it out of navigation while reviewing. In a raw HTML block insert:
+2. Use the existing JobBoardly page at `https://www.ptcompactstates.com/custom-job-search`. The loader accepts `/custom-job-search` and `/s/custom-job-search`, each with or without a trailing slash. Do not edit the native `/jobs` page. Keep it out of navigation while reviewing. In a raw HTML block insert:
 
 ```html
 <div data-ptc-job-search><a href="https://www.ptcompactstates.com/jobs">Browse jobs on JobBoardly</a></div>
