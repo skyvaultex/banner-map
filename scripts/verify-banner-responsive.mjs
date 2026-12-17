@@ -178,6 +178,12 @@ for (const testCase of cases) {
         bannerHeight: Math.ceil(bannerRect.height),
         heroHeight: Math.ceil(heroRect.height),
         descendantBottom: Math.ceil(descendantBottom),
+        blockedChips: Array.from(banner.querySelectorAll('.chips a')).filter(link => {
+          const rect = link.getBoundingClientRect();
+          return [0.1, 0.5, 0.9].some(fraction => !link.contains(document.elementFromPoint(
+            rect.left + rect.width * fraction, rect.top + rect.height / 2
+          )));
+        }).map(link => link.textContent.trim()),
         horizontalOverflow: documentWidth > window.innerWidth + 1,
         clippedBottom: descendantBottom > bannerRect.height + 1,
         heading: document.querySelector('#ptc-popular-specialties')?.textContent.trim(),
@@ -206,6 +212,7 @@ for (const testCase of cases) {
 }
 
 const failures = results.filter((result) => (
+  result.blockedChips.length ||
   result.horizontalOverflow ||
   result.clippedBottom ||
   result.hasVerticalScrollbar ||

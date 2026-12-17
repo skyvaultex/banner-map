@@ -226,6 +226,12 @@
       position: relative;
       width: 130%;
       margin-left: -27.5%;
+      /* The transparent map margin overlaps the practice-setting buttons. */
+      pointer-events: none;
+    }
+
+    .pt-compact-banner .us-map a[data-state] {
+      pointer-events: visiblePainted;
     }
 
     .pt-compact-banner .map-status:not(:empty) {
