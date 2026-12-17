@@ -21,7 +21,7 @@
     const parts = text(location).split(',').map(s => s.trim());
     const us = /^(United States( of America)?|USA|US)$/i.test(parts.at(-1));
     if (us) parts.pop();
-    if (parts.length > 2 || parts.some(p => !p || /[;|/&]|\s(?:or|and)\s/i.test(p))) return '';
+    if (!parts.length || parts.length > 2 || parts.some(p => !p || /[;|/&]|\s(?:or|and)\s/i.test(p))) return '';
     const region = parts.pop().replace(/\s+\d{5}(-\d{4})?$/, '');
     // A bare city like Washington or New York is not reliable state evidence.
     const code = codes.find(key => key === region.toUpperCase() || lower(states.get(key)) === lower(region));
@@ -39,12 +39,21 @@
     return code;
   }
 
+  const postedFormat = new Intl.DateTimeFormat('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago'
+  });
+  const salaryFormats = new Map();
   function salaryLabel(salary) {
     const format = amount => {
       if (!Number.isSafeInteger(amount?.cents) || amount.cents <= 0 || !/^[A-Z]{3}$/.test(amount.currency_iso)) return '';
-      return (amount.cents / 100).toLocaleString('en-US', {
-        style: 'currency', currency: amount.currency_iso, minimumFractionDigits: amount.cents % 100 ? 2 : 0, maximumFractionDigits: 2
-      });
+      const minimumFractionDigits = amount.cents % 100 ? 2 : 0;
+      const key = `${amount.currency_iso}:${minimumFractionDigits}`;
+      if (!salaryFormats.has(key)) {
+        salaryFormats.set(key, new Intl.NumberFormat('en-US', {
+          style: 'currency', currency: amount.currency_iso, minimumFractionDigits, maximumFractionDigits: 2
+        }));
+      }
+      return salaryFormats.get(key).format(amount.cents / 100);
     };
     const min = format(salary?.minimum);
     const max = format(salary?.maximum);
@@ -59,7 +68,7 @@
   function normalize(row) {
     const title = text(row?.title);
     const url = text(row?.links?.self);
-    if (!title || !/^https:\/\/www\.ptcompactstates\.com\/jobs\/[^/?#\s]+/.test(url)) return null;
+    if (!title || !/^https:\/\/(?:www\.)?ptcompactstates\.com\/jobs\/[^/?#\s]+/.test(url)) return null;
     const company = text(row.company?.name);
     const location = text(row.company?.location);
     const categories = (Array.isArray(row.categories) ? row.categories : []).map(item => {
@@ -69,9 +78,7 @@
     const keywords = lower([title, company, location, ...categories, text(row.description?.plain)].join(' '));
     const logo = text(row.company?.logo);
     const published = new Date(text(row.published_at));
-    const posted = Number.isNaN(published.getTime()) ? '' : published.toLocaleDateString('en-US', {
-      month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago'
-    });
+    const posted = Number.isNaN(published.getTime()) ? '' : postedFormat.format(published);
     return { title, url, company, location, state: stateOf(location), categories, keywords,
       logo: logo.startsWith('https://cdn.jobboardly.com/') ? logo : '',
       salary: salaryLabel(row.salary), employment: employmentTypes.get(row.arrangement) || '', posted };
@@ -105,6 +112,16 @@
     return { page, pages, items: jobs.slice((page - 1) * size, page * size) };
   }
 
+  function pageWindow(page, pages) {
+    if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+    // Reserve the endpoints and slide five numbers around the current page.
+    const start = Math.max(2, Math.min(page - 2, pages - 5));
+    const numbers = Array.from({ length: 5 }, (_, i) => start + i);
+    if (start > 2) numbers.unshift('…');
+    if (start + 5 < pages) numbers.push('…');
+    return [1, ...numbers, pages];
+  }
+
   function readFilters(url, options) {
     const p = new URL(url).searchParams;
     const state = p.get('state');
@@ -124,10 +141,12 @@
   }
 
   if (typeof module !== 'undefined' && module.exports && typeof document === 'undefined') {
-    module.exports = { stateOf, active, normalize, parseFeed, optionsFor, matches, paginate, readFilters, writeFilters };
+    module.exports = { stateOf, active, normalize, parseFeed, optionsFor, matches, paginate, pageWindow, readFilters, writeFilters };
     return;
   }
 
+  const feed = /^(www\.)?ptcompactstates\.com$/.test(location.hostname)
+    ? `${location.origin}/jobs.json` : `${native}.json`;
   const root = document.querySelector('[data-ptc-job-search]');
   if (!root || root.dataset.ready) return;
   root.dataset.ready = 'true';
@@ -267,7 +286,11 @@
     if (pages > 1) {
       const go = (title, number) => button(nav, title, () => update({ page: number }, true));
       go('Previous', page - 1).disabled = page === 1;
-      for (let i = 1; i <= pages; i++) {
+      for (const i of pageWindow(page, pages)) {
+        if (i === '…') {
+          add(nav, 'span', i).setAttribute('aria-hidden', 'true');
+          continue;
+        }
         const link = go(i, i);
         link.setAttribute('aria-label', `Page ${i}`);
         if (i === page) link.setAttribute('aria-current', 'page');
@@ -291,8 +314,11 @@
     status.textContent = 'Loading jobs…';
     find('details').hidden = input.disabled = find('form button').disabled = true;
     try {
-      const response = await fetch(`${native}.json`, { credentials: 'omit', signal: AbortSignal.timeout(20000) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      // Consume the bootstrap request once. Refresh, retry and standalone previews fetch anew.
+      const initial = root.ptcFeed;
+      delete root.ptcFeed;
+      const response = await (initial ?? fetch(feed, { credentials: 'omit', signal: AbortSignal.timeout(20000) }));
+      if (!response?.ok) throw new Error('Inventory unavailable');
       jobs = parseFeed(await response.json());
     } catch {
       status.textContent = 'Unable to load jobs. Please try again.';

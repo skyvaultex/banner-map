@@ -20,6 +20,7 @@
 [data-ptc-job-search][data-ready] header { padding: clamp(16px, 4vw, 40px); background: var(--navy); border-radius: 18px; border-bottom: 5px solid var(--gold); }
 [data-ptc-job-search][data-ready] h1 { color: white !important; font-size: clamp(24px, 4vw, 36px) !important; }
 [data-ptc-job-search][data-ready] :is(form,nav,.ptc-chips) { display: flex; gap: .5rem; flex-wrap: wrap; }
+[data-ptc-job-search][data-ready] nav span { align-self: center; color: var(--navy); }
 [data-ptc-job-search][data-ready] :is(input,select,button,summary) { font-family: inherit !important; font-size: 16px !important; line-height: 1.4 !important; text-transform: none !important; letter-spacing: normal; accent-color: var(--blue); }
 [data-ptc-job-search][data-ready] :is(input[type=search],select,button,summary) { border: 1px solid var(--blue); border-radius: 8px; padding: .5rem .85rem; min-height: 44px; background: white; color: var(--navy); }
 [data-ptc-job-search][data-ready] input[type=search] { flex: 1 1 12rem; }

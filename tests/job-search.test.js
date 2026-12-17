@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { stateOf, active, normalize, parseFeed, optionsFor, matches, paginate, readFilters, writeFilters } = require('../job-search');
+const { stateOf, active, normalize, parseFeed, optionsFor, matches, paginate, pageWindow, readFilters, writeFilters } = require('../job-search');
 const base = 'https://www.ptcompactstates.com/jobs';
 const row = {
   title: 'Clinical lead', company: { name: 'Well Clinic', location: 'Dallas, Texas, United States' },
@@ -20,6 +20,26 @@ test('formats available listing metadata', () => {
 test('does not invent metadata or use third-party logos', () => {
   const job = normalize({ ...row, published_at: 'invalid', company: { logo: 'https://example.org/logo' } });
   for (const key of ['salary', 'posted', 'employment', 'logo']) assert.equal(job[key], '');
+});
+const countryOnly = { ...row, company: { location: 'United States' } };
+test('country-only imported job does not abort the 193-record feed or imply a state', () => {
+  const rows = Array(193).fill(row);
+  rows[80] = countryOnly;
+  const parsed = parseFeed(rows);
+  assert.equal(parsed.length, 193);
+  assert.equal(parsed[80].location, 'United States');
+  assert.equal(parsed[80].state, '');
+  assert.ok(matches(parsed[80], {}));
+  assert.ok(!matches(parsed[80], { state: 'TX' }));
+  assert.ok(!matches(parsed[80], { compact: true }));
+  for (const name of ['United States of America', 'US', 'USA', ' us ']) assert.equal(stateOf(name), '');
+});
+test('accepts listing URLs only on the two supported HTTPS hosts', () => {
+  const listing = host => normalize({ ...row, links: { self: `https://${host}/jobs/clinical-lead` } });
+  assert.ok(listing('ptcompactstates.com'));
+  assert.ok(listing('www.ptcompactstates.com'));
+  assert.equal(listing('ptcompactstates.com.example.org'), null);
+  assert.equal(listing('preview.ptcompactstates.com'), null);
 });
 const pt = normalize(row);
 const ptaRow = { ...row, company: { location: 'San Diego, CA' }, categories: [{ name: 'Physical Therapist Assistant (PTA)' }] };
@@ -74,12 +94,97 @@ test('first page', () => assert.deepEqual(paginate(jobs, 1).items, jobs.slice(0,
 test('last partial page and clamp', () => assert.deepEqual(paginate(jobs, 50), { page: 3, pages: 3, items: [20, 21, 22] }));
 test('invalid page', () => assert.equal(paginate(jobs, -1).page, 1));
 test('empty page', () => assert.deepEqual(paginate([], 3).items, []));
+test('pagination shows all small pages and only marks actual gaps', () => {
+  assert.deepEqual(pageWindow(4, 7), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(pageWindow(1, 8), [1, 2, 3, 4, 5, 6, '…', 8]);
+  assert.deepEqual(pageWindow(8, 8), [1, '…', 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(pageWindow(1000, 2000), [1, '…', 998, 999, 1000, 1001, 1002, '…', 2000]);
+});
+test('large page windows retain the current page and endpoints with seven unique numbers', () => {
+  for (let page = 1; page <= 2000; page++) {
+    const numbers = pageWindow(page, 2000).filter(Number.isInteger);
+    assert.equal(numbers.length, 7);
+    assert.equal(numbers[0], 1);
+    assert.equal(numbers.at(-1), 2000);
+    assert.ok(numbers.includes(page));
+    assert.ok(numbers.slice(1).every((n, i) => n > numbers[i]));
+  }
+});
+test('MA deep link filters by region, not matching letters elsewhere', () => {
+  const filters = readFilters(`${base}?state=MA`, options);
+  const locations = ['Watertown, Massachusetts, United States', 'Boston, MA', 'Madison, TN', 'Omaha, NE'];
+  const results = locations.map(location => normalize({ ...row, company: { location } })).filter(job => matches(job, filters));
+  assert.deepEqual(results.map(job => job.location), locations.slice(0, 2));
+});
 test('URL round trip with multiple selections', () => {
   const filters = { q: 'PT & rehab', profession: ['PT', 'PTA'], work: ['Per Diem'], setting: ['Home Health'], state: 'DC', compact: true, page: 3 };
   assert.deepEqual(readFilters(writeFilters(base, filters), options), filters);
 });
 test('preserve other params and hash when clearing', () => assert.equal(writeFilters(`${base}?q=a&ref=ad&page=4#top`, readFilters(base, options)), `${base}?ref=ad#top`));
 test('ignore invalid options', () => assert.deepEqual(readFilters(`${base}?state=ZZ&profession=bad&compact=no&page=oops`, options), readFilters(base, options)));
+
+function buildSearch(t) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const out = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ptc-search-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  require('node:child_process').execFileSync(process.execPath, [path.resolve(__dirname, '../scripts/build-search.mjs'), out]);
+  return out;
+}
+
+test('built loader references content hashes for both assets and preserves the homepage', t => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const out = buildSearch(t);
+  const loader = fs.readFileSync(path.join(out, 'jobboardly-job-search-loader.js'), 'utf8');
+  for (const ext of ['js', 'css']) {
+    const bytes = fs.readFileSync(path.resolve(__dirname, `../job-search.${ext}`));
+    const hash = require('node:crypto').createHash('sha256').update(bytes).digest('hex').slice(0, 20);
+    const asset = `job-search.${hash}.${ext}`;
+    assert.ok(loader.includes(`'${asset}'`));
+    assert.deepEqual(fs.readFileSync(path.join(out, asset)), bytes);
+  }
+  assert.deepEqual(fs.readFileSync(path.join(out, 'index.html')), fs.readFileSync(path.resolve(__dirname, '../index.html')));
+});
+
+// Playwright routing disables the HTTP cache, so exercise real conditional GETs on loopback.
+test('warm feed revalidation serves the cached inventory after a wire 304', { skip: !process.env.PTC_BROWSER }, async t => {
+  const { chromium } = require('playwright-core');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const out = buildSearch(t);
+  const statuses = [];
+  const server = require('node:http').createServer((req, res) => {
+    if (req.url === '/custom-job-search') {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.end('<div data-ptc-job-search></div><script src="/jobboardly-job-search-loader.js"></script>');
+    }
+    if (req.url === '/jobs.json') {
+      const status = req.headers['if-none-match'] === '"inventory"' ? 304 : 200;
+      statuses.push(status);
+      res.writeHead(status, { 'Content-Type': 'application/json', ETag: '"inventory"', 'Cache-Control': 'private, max-age=0, must-revalidate' });
+      return res.end(status === 200 ? JSON.stringify([countryOnly, row]) : undefined);
+    }
+    if (!/^\/job[a-z0-9.-]+\.(js|css)$/.test(req.url)) return res.writeHead(404).end();
+    res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript' : 'text/css');
+    res.end(fs.readFileSync(path.join(out, req.url)));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const browser = await chromium.launch({ executablePath: process.env.PTC_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    const fetch = window.fetch;
+    window.fetch = (url, options) => fetch(new URL(url).pathname, options);
+  });
+  for (const status of [200, 304]) {
+    await page.goto(`http://127.0.0.1:${server.address().port}/custom-job-search`);
+    await page.getByText('2 jobs · Page 1 of 1').waitFor({ timeout: 5000 });
+    assert.equal(statuses.at(-1), status);
+  }
+  assert.deepEqual(statuses, [200, 304]);
+});
 
 // Optional Chromium check: intercept both the host page and feed, never touch production.
 test('responsive UI, loader isolation, accessibility, retry and browser history', { skip: !process.env.PTC_BROWSER }, async t => {
@@ -92,7 +197,22 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   const origin = new URL(base).origin;
+  const out = buildSearch(t);
+  const cdn = 'https://banner-map.vercel.app';
+  const apex = 'https://ptcompactstates.com';
   let calls = 0, assets = 0;
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => {
+    const fetch = window.fetch;
+    window.feedCalls = [];
+    window.fetch = (url, options) => {
+      if (String(url).endsWith('/jobs.json')) {
+        window.feedCalls.push([options.credentials, !!options.signal, !!document.querySelector('[data-ready]')]);
+      }
+      return fetch(url, options);
+    };
+  });
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.href === 'https://banner.test/') return route.fulfill({ path: path.join(__dirname, '..', 'index.html') });
@@ -101,13 +221,13 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
       calls++;
       return route.fulfill({ status: calls === 1 ? 503 : 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: [detailed, ...Array(11).fill(row), ptaRow] });
     }
-    if (url.origin === origin && route.request().isNavigationRequest() && url.pathname !== '/job-search-test-page.html') {
-      const script = '<script defer src="/jobboardly-job-search-loader.js"></script>';
+    if ([origin, apex].includes(url.origin) && route.request().isNavigationRequest() && url.pathname !== '/job-search-test-page.html') {
+      const script = `<script defer src="${cdn}/jobboardly-job-search-loader.js"></script>`;
       return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="en"><meta charset="utf-8"><title>Search</title>${script}${script}<main data-controller="page"><h1>Find PT &amp; PTA Jobs</h1><div class="rich-text"><div data-ptc-job-search></div></div></main></html>` });
     }
-    if (url.origin !== origin || !/^\/(job-search\.(css|js)|jobboardly-job-search-loader\.js|job-search-test-page\.html)$/.test(url.pathname)) return route.abort();
+    if (![origin, cdn].includes(url.origin) || !/^\/(job-search\.(?:[a-f0-9]{20}\.)?(css|js)|jobboardly-job-search-loader\.js|job-search-test-page\.html)$/.test(url.pathname)) return route.abort();
     if (url.pathname.startsWith('/job-search.')) assets++;
-    return route.fulfill({ path: path.join(__dirname, '..', url.pathname) });
+    return route.fulfill({ path: path.join(out, url.pathname) });
   });
   for (const path of ['/jobs', '/custom-job-search/extra', '/s/custom-job-search-old']) {
     await page.goto(origin + path);
@@ -118,6 +238,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   await page.getByText('13 jobs · Page 1 of 2').waitFor();
   assert.equal(assets, 2);
   assert.equal(calls, 2);
+  assert.deepEqual(await page.evaluate(() => window.feedCalls), [['omit', true, false], ['omit', true, true]]);
   for (const path of ['/custom-job-search/', '/s/custom-job-search', '/s/custom-job-search/']) {
     const before = calls;
     await page.goto(origin + path);
@@ -168,6 +289,14 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     const { violations } = await new AxeBuilder({ page }).analyze();
     assert.deepEqual(violations.map(v => [v.id, v.nodes.map(n => n.target)]), []);
   }
+  // A rejected bootstrap request must surface Retry, not trigger an automatic second fetch.
+  await page.route(`${base}.json`, route => route.abort(), { times: 1 });
+  await page.goto(`${origin}/custom-job-search`);
+  await page.getByText('Retry').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.feedCalls), [['omit', true, false]]);
+  await page.getByText('Retry').click();
+  await page.getByText('13 jobs · Page 1 of 2').waitFor();
+  assert.deepEqual(errors, []);
   // Exercise top-level navigation from the cross-origin homepage embed.
   await page.setViewportSize({ width: 1280, height: 900 });
   const search = `${origin}/custom-job-search`;
@@ -177,8 +306,25 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     ['.us-map a[data-state="TX"]', '?state=TX'],
     ['.map-fallback a', '']
   ]) {
+    const before = calls;
     await page.goto(`${origin}/`);
-    const link = page.frameLocator('iframe').locator(selector);
+    const frame = page.frameLocator('iframe');
+    const link = frame.locator(selector);
+    if (query === '?state=TX') {
+      const status = frame.locator('.map-status');
+      // Cancel only after the map's listener runs, so the status can be inspected before leaving.
+      const activate = ctrlKey => link.evaluate((el, ctrlKey) => {
+        document.addEventListener('click', e => e.preventDefault(), { once: true });
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey }));
+      }, ctrlKey);
+      await activate(true);
+      assert.equal(await status.textContent(), '');
+      await activate(false);
+      assert.equal(await status.innerText(), 'Loading Texas jobs…');
+      await link.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+      assert.equal(await status.textContent(), '');
+    }
+    assert.equal(calls, before);
     await link.focus();
     await link.press('Enter');
     await page.waitForURL(search + query);
@@ -202,7 +348,36 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   assert.equal(await page.locator('select').inputValue(), 'TX');
   await page.getByText('Clear all').click();
   assert.equal(page.url(), search);
-  await page.goto(`${origin}/job-search-test-page.html`);
+  await page.route(`${base}.json`, route => route.fulfill({ json: [...Array(201).fill(row), ptaRow] }));
+  await page.goto(search + '?ref=ad&state=TX&work=Travel&page=10#jobs');
+  await page.getByText('201 jobs · Page 10 of 21').waitFor();
+  const nav = page.locator('nav');
+  assert.equal(await nav.locator('button').count(), 9);
+  assert.equal(await nav.locator('span[aria-hidden=true]').count(), 2);
+  assert.equal(await nav.locator('[aria-current=page]').innerText(), '10');
+  await nav.getByLabel('Page 21', { exact: true }).click();
+  assert.equal(page.url(), search + '?ref=ad&state=TX&page=21&work=Travel#jobs');
+  assert.ok(await nav.getByText('Next').isDisabled());
+  await nav.getByText('Previous').click();
+  await page.goBack();
+  await page.getByText('201 jobs · Page 21 of 21').waitFor();
+  await page.goForward();
+  await page.getByText('201 jobs · Page 20 of 21').waitFor();
+  await nav.getByLabel('Page 1', { exact: true }).click();
+  assert.ok(await nav.getByText('Previous').isDisabled());
+  assert.equal(page.url(), search + '?ref=ad&state=TX&work=Travel#jobs');
+  let apexCalls = 0;
+  await page.route(`${apex}/jobs.json`, route => route.fulfill({ status: ++apexCalls === 1 ? 503 : 200, json: [countryOnly] }));
+  await page.goto(`${apex}/custom-job-search`);
+  await page.getByText('Retry').click();
+  await page.getByText('1 job · Page 1 of 1').waitFor();
+  assert.equal(apexCalls, 2);
+  assert.deepEqual(await page.evaluate(() => window.feedCalls), [['omit', true, false], ['omit', true, true]]);
+  await page.unroute(`${base}.json`);
+  const beforePreview = calls;
+  await page.goto(`${cdn}/job-search-test-page.html`);
+  await page.getByText('13 jobs · Page 1 of 2').waitFor();
+  assert.equal(calls, beforePreview + 1);
   await page.getByRole('searchbox').fill('no matches');
   await page.getByRole('searchbox').press('Enter');
   await page.getByText('No matching jobs').waitFor();

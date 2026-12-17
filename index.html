@@ -228,6 +228,22 @@
       margin-left: -27.5%;
     }
 
+    .pt-compact-banner .map-status:not(:empty) {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: max-content;
+      max-width: 90%;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: var(--ptc-navy);
+      color: white;
+      font-weight: 700;
+      text-align: center;
+      pointer-events: none;
+    }
+
     .pt-compact-banner .map-frame>.us-map {
       display: block;
       width: 100%;
@@ -1202,7 +1218,7 @@
                 <text class="state-label active" data-state="AK" x="220" y="485">AK</text>
               </g>
             </svg>
-
+            <span class="map-status" role="status" aria-atomic="true"></span>
           </div>
           <div class="map-legend" aria-label="Map legend">
             <span class="legend-item"><span class="swatch active" aria-hidden="true"></span>Active Compact State</span>
@@ -1250,6 +1266,23 @@
       placeMap(mobileLayout);
 
       const stateMap = map.querySelector('.us-map');
+      const status = map.querySelector('.map-status');
+      let statusTimer;
+      const clearStatus = () => {
+        clearTimeout(statusTimer);
+        status.textContent = '';
+      };
+      stateMap.addEventListener('click', event => {
+        const link = event.target.closest('a[data-state]');
+        if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const code = link.dataset.state;
+        const name = stateMap.querySelector(`#${code}`)?.dataset.name || code;
+        clearStatus();
+        status.textContent = `Loading ${name} jobs…`;
+        // Native navigation may be cancelled or the page restored from the back/forward cache.
+        statusTimer = setTimeout(clearStatus, 15000);
+      });
+      window.addEventListener('pageshow', clearStatus);
       stateMap.querySelectorAll('.northeast-label-link').forEach((labelLink) => {
         const stateCode = labelLink.dataset.state;
         const statePath = stateMap.querySelector(`#${stateCode}`);
