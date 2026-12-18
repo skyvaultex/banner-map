@@ -1,0 +1,240 @@
+(() => {
+  'use strict';
+
+  const globalKey = '__ptcJobBoardlyGlobalV1';
+  const sectionSelector = '#section-76351';
+  const bannerUrl = 'https://banner-map.vercel.app/';
+  const bannerOrigin = 'https://banner-map.vercel.app';
+  const heightMessageType = 'ptc-banner:height';
+  const minimumHeight = 100;
+  const maximumHeight = 5000;
+
+  if (window[globalKey]) {
+    window[globalKey].refresh();
+    return;
+  }
+
+  let currentFrame = null;
+  let lastAppliedHeight = 0;
+  let refreshPending = false;
+
+  const getBannerFrame = () => {
+    const section = document.querySelector(sectionSelector);
+    return section?.querySelector('iframe') ?? null;
+  };
+
+  const configureFrame = () => {
+    const frame = getBannerFrame();
+    if (!frame) {
+      currentFrame = null;
+      lastAppliedHeight = 0;
+      return;
+    }
+
+    if (frame !== currentFrame) {
+      currentFrame = frame;
+      lastAppliedHeight = 0;
+    }
+
+    frame.dataset.ptcBannerFrame = 'true';
+    frame.title ||= 'PT Compact States interactive banner';
+    frame.setAttribute('scrolling', 'no');
+    frame.setAttribute('width', '100%');
+    frame.removeAttribute('height');
+    frame.style.display = 'block';
+    frame.style.width = '100%';
+    frame.style.maxWidth = '100%';
+    frame.style.border = '0';
+    frame.style.overflow = 'hidden';
+    if (lastAppliedHeight > 0) {
+      frame.style.height = `${lastAppliedHeight}px`;
+    }
+
+    let currentUrl;
+    try {
+      currentUrl = new URL(frame.src, window.location.href).href;
+    } catch {
+      currentUrl = '';
+    }
+
+    if (currentUrl !== bannerUrl) {
+      frame.src = bannerUrl;
+    }
+  };
+
+  const scheduleRefresh = () => {
+    if (refreshPending) {
+      return;
+    }
+
+    refreshPending = true;
+    window.requestAnimationFrame(() => {
+      refreshPending = false;
+      configureFrame();
+      fixLayout();
+      fixHeader();
+    });
+  };
+
+  const handleHeightMessage = (event) => {
+    if (event.origin !== bannerOrigin) {
+      return;
+    }
+
+    const frame = getBannerFrame();
+    if (!frame || event.source !== frame.contentWindow) {
+      return;
+    }
+
+    const message = event.data;
+    if (
+      !message ||
+      typeof message !== 'object' ||
+      message.type !== heightMessageType ||
+      message.version !== 1 ||
+      typeof message.height !== 'number' ||
+      !Number.isFinite(message.height)
+    ) {
+      return;
+    }
+
+    const nextHeight = Math.ceil(message.height);
+    if (nextHeight < minimumHeight || nextHeight > maximumHeight) {
+      return;
+    }
+
+    if (frame !== currentFrame) {
+      currentFrame = frame;
+      lastAppliedHeight = 0;
+    }
+
+    if (Math.abs(nextHeight - lastAppliedHeight) < 2) {
+      return;
+    }
+
+    lastAppliedHeight = nextHeight;
+    frame.style.height = `${nextHeight}px`;
+  };
+
+  function fixLayout() {
+    document.querySelectorAll('#section-78086 :is(h1, h2, h3)').forEach(el => {
+      el.style.setProperty('text-wrap', 'balance', 'important');
+    });
+    const styles = {
+      width: '100%', 'max-width': '100%', left: '0', right: 'auto',
+      'margin-left': '0', 'margin-right': '0', transform: 'none', 'box-sizing': 'border-box'
+    };
+    document.querySelectorAll('.ptc-tb--full-bleed').forEach(el => {
+      for (const [name, value] of Object.entries(styles)) el.style.setProperty(name, value, 'important');
+    });
+    document.querySelectorAll('.boards-jobs-filters').forEach(el => {
+      el.parentElement?.style.setProperty('top', '110px', 'important');
+    });
+  }
+
+  const destinations = [
+    ['All Jobs', '/custom-job-search'],
+    ['Physical Therapist (PT)', '/custom-job-search?profession=PT'],
+    ['Physical Therapist Assistant (PTA)', '/custom-job-search?profession=PTA']
+  ];
+
+  function addDropdown(container, mobile) {
+    if (!container || container.querySelector('.ptc-jobs-dropdown')) return;
+    const link = container.querySelector('a[href="/jobs"]');
+    if (!link) return;
+    const dropdown = document.createElement('details');
+    dropdown.className = 'ptc-jobs-dropdown';
+    Object.assign(dropdown.style, {
+      position: 'relative', minWidth: '0', maxWidth: '100%', boxSizing: 'border-box'
+    });
+    const trigger = document.createElement('summary');
+    trigger.className = link.className;
+    Object.assign(trigger.style, { cursor: 'pointer', listStyle: 'none' });
+    trigger.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;">Jobs
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>`;
+    const menu = document.createElement('div');
+    Object.assign(menu.style, {
+      position: mobile ? 'static' : 'absolute', top: '100%', left: '0',
+      width: mobile ? 'auto' : '310px', maxWidth: mobile ? '100%' : 'none',
+      margin: mobile ? '4px 16px 8px' : '0', boxSizing: 'border-box', background: '#ffffff',
+      borderRadius: '4px', boxShadow: '0 8px 24px #00000025', padding: '6px', zIndex: '100'
+    });
+    for (const [label, href] of destinations) {
+      const item = document.createElement('a');
+      item.href = href;
+      item.textContent = label;
+      Object.assign(item.style, {
+        display: 'block', padding: '10px 14px', color: '#232F65', fontSize: '14px',
+        fontWeight: '500', textDecoration: 'none', borderRadius: '3px', whiteSpace: 'normal',
+        overflowWrap: 'break-word'
+      });
+      menu.appendChild(item);
+    }
+    dropdown.append(trigger, menu);
+    link.replaceWith(dropdown);
+  }
+
+  function fixHeader() {
+    const header = document.querySelector('#board-header-links')?.closest('header');
+    if (!header) return;
+    header.querySelectorAll('a[href="/companies"]').forEach(link => {
+      link.style.setProperty('display', 'none', 'important');
+    });
+    header.querySelectorAll('a[href="/session/new"]').forEach(link => {
+      const container = link.closest('#mobile-menu') || header.querySelector('#board-header-links');
+      const button = container?.querySelector('a[href="/registration"]');
+      if (button) link.className = button.className;
+    });
+    addDropdown(header.querySelector('#board-header-links'), false);
+    addDropdown(header.querySelector('#board-header-links-mobile'), true);
+    const mobileMenu = header.querySelector('#mobile-menu');
+    if (mobileMenu) mobileMenu.style.paddingBottom = '16px';
+  }
+
+  // Turbo restores cloned markup without element listeners. Delegate to the document instead.
+  for (const type of ['mouseover', 'mouseout']) {
+    document.addEventListener(type, event => {
+      const item = event.target.closest?.('.ptc-jobs-dropdown a');
+      if (item) item.style.background = type === 'mouseover' ? '#F0F3F9' : 'transparent';
+    });
+  }
+  function closeDropdowns(event) {
+    document.querySelectorAll('.ptc-jobs-dropdown[open]').forEach(dropdown => {
+      if (event.type !== 'click' || !dropdown.contains(event.target)) dropdown.open = false;
+    });
+  }
+  document.addEventListener('click', closeDropdowns);
+  document.addEventListener('turbo:before-cache', closeDropdowns);
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const dropdown = document.activeElement?.closest('.ptc-jobs-dropdown[open]');
+    if (dropdown) {
+      dropdown.open = false;
+      dropdown.querySelector('summary')?.focus();
+    }
+  });
+
+  const turboEvents = ['turbo:load', 'turbo:render', 'turbo:frame-load'];
+  turboEvents.forEach((eventName) => document.addEventListener(eventName, scheduleRefresh));
+  document.addEventListener('DOMContentLoaded', scheduleRefresh, { once: true });
+  window.addEventListener('pageshow', scheduleRefresh);
+  window.addEventListener('message', handleHeightMessage);
+
+  const mutationObserver = new MutationObserver(scheduleRefresh);
+  mutationObserver.observe(document.documentElement, {
+    childList: true,
+    subtree: true
+  });
+
+  const api = Object.freeze({ refresh: scheduleRefresh });
+  Object.defineProperty(window, globalKey, {
+    value: api,
+    configurable: true
+  });
+
+  scheduleRefresh();
+  import('https://ptbackend-topaz.vercel.app/contact-forms.js').catch(error => {
+    console.error('PT Compact States: contact forms failed to load', error);
+  });
+})();
