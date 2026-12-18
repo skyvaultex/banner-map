@@ -12,7 +12,7 @@ From the repository root run `python -m http.server 8000 --bind 127.0.0.1` and o
 2. Use the existing JobBoardly page at `https://www.ptcompactstates.com/custom-job-search`. The loader accepts `/custom-job-search` and `/s/custom-job-search`, each with or without a trailing slash. Do not edit the native `/jobs` page. Replace the existing feature-branch loader URL in place, not by adding another loader. The resulting page-specific HTML should be:
 
 ```html
-<div data-ptc-job-search><a href="https://www.ptcompactstates.com/jobs">Browse jobs on JobBoardly</a></div>
+<div data-ptc-job-search><a href="https://www.ptcompactstates.com/jobs">Browse all jobs on PTCompactStates.com</a></div>
 <script defer src="https://banner-map.vercel.app/jobboardly-job-search-loader.js"></script>
 ```
 

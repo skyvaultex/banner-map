@@ -382,4 +382,5 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   await page.getByRole('searchbox').press('Enter');
   await page.getByText('No matching jobs').waitFor();
   assert.equal(await page.locator('.ptc-native').getAttribute('href'), base);
+  assert.equal(await page.locator('.ptc-native').innerText(), 'Browse all jobs on PTCompactStates.com');
 });

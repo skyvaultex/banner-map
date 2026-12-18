@@ -540,55 +540,64 @@
   <text class="state-label active" data-state="PA" x="858" y="194">PA</text>
   </g>
   <g class="northeast-label-links">
-    <a class="northeast-label-link" data-state="MA" href="https://www.ptcompactstates.com/s/massachusetts-pt-compact" target="_top" aria-label="View PT Compact information for Massachusetts">
+    <a class="northeast-label-link" data-state="MA" href="https://www.ptcompactstates.com/s/massachusetts-pt-compact" target="_top" aria-label="MA — View PT Compact information for Massachusetts">
+      <title>Massachusetts PT Compact information</title>
       <g class="northeast-label-container non-member" transform="translate(960 190)">
         <rect x="-20" y="-12" width="40" height="24" rx="4" />
         <text aria-hidden="true">MA</text>
       </g>
     </a>
-    <a class="northeast-label-link" data-state="CT" href="https://www.ptcompactstates.com/s/connecticut-pt-compact" target="_top" aria-label="View PT Compact information for Connecticut">
+    <a class="northeast-label-link" data-state="CT" href="https://www.ptcompactstates.com/s/connecticut-pt-compact" target="_top" aria-label="CT — View PT Compact information for Connecticut">
+      <title>Connecticut PT Compact information</title>
       <g class="northeast-label-container active" transform="translate(960 250)">
         <rect x="-20" y="-12" width="40" height="24" rx="4" />
         <text aria-hidden="true">CT</text>
       </g>
     </a>
-    <a class="northeast-label-link" data-state="NH" href="https://www.ptcompactstates.com/s/new-hampshire-pt-compact" target="_top" aria-label="View PT Compact information for New Hampshire">
+    <a class="northeast-label-link" data-state="NH" href="https://www.ptcompactstates.com/s/new-hampshire-pt-compact" target="_top" aria-label="NH — View PT Compact information for New Hampshire">
+      <title>New Hampshire PT Compact information</title>
       <g class="northeast-label-container active" transform="translate(960 160)">
         <rect x="-20" y="-12" width="40" height="24" rx="4" />
         <text aria-hidden="true">NH</text>
       </g>
     </a>
-    <a class="northeast-label-link" data-state="RI" href="https://www.ptcompactstates.com/s/rhode-island-pt-compact" target="_top" aria-label="View PT Compact information for Rhode Island">
+    <a class="northeast-label-link" data-state="RI" href="https://www.ptcompactstates.com/s/rhode-island-pt-compact" target="_top" aria-label="RI — View PT Compact information for Rhode Island">
+      <title>Rhode Island PT Compact information</title>
       <g class="northeast-label-container non-member" transform="translate(960 220)">
         <rect x="-20" y="-12" width="40" height="24" rx="4" />
         <text aria-hidden="true">RI</text>
       </g>
     </a>
-    <a class="northeast-label-link" data-state="VT" href="https://www.ptcompactstates.com/s/vermont-pt-compact" target="_top" aria-label="View PT Compact information for Vermont">
+    <a class="northeast-label-link" data-state="VT" href="https://www.ptcompactstates.com/s/vermont-pt-compact" target="_top" aria-label="VT — View PT Compact information for Vermont">
+      <title>Vermont PT Compact information</title>
       <g class="northeast-label-container active" transform="translate(880 70)">
         <rect x="-20" y="-12" width="40" height="24" rx="4" />
         <text aria-hidden="true">VT</text>
       </g>
     </a>
-    <a class="northeast-label-link" data-state="NJ" href="https://www.ptcompactstates.com/s/new-jersey-pt-compact" target="_top" aria-label="View PT Compact information for New Jersey">
+    <a class="northeast-label-link" data-state="NJ" href="https://www.ptcompactstates.com/s/new-jersey-pt-compact" target="_top" aria-label="NJ — View PT Compact information for New Jersey">
+      <title>New Jersey PT Compact information</title>
       <g class="northeast-label-container active" transform="translate(960 280)">
         <rect x="-20" y="-12" width="40" height="24" rx="4" />
         <text aria-hidden="true">NJ</text>
       </g>
     </a>
-    <a class="northeast-label-link" data-state="DE" href="https://www.ptcompactstates.com/s/delaware-pt-compact" target="_top" aria-label="View PT Compact information for Delaware">
+    <a class="northeast-label-link" data-state="DE" href="https://www.ptcompactstates.com/s/delaware-pt-compact" target="_top" aria-label="DE — View PT Compact information for Delaware">
+      <title>Delaware PT Compact information</title>
       <g class="northeast-label-container active" transform="translate(960 340)">
         <rect x="-20" y="-12" width="40" height="24" rx="4" />
         <text aria-hidden="true">DE</text>
       </g>
     </a>
-    <a class="northeast-label-link" data-state="DC" href="https://www.ptcompactstates.com/s/washington-dc-pt-compact" target="_top" aria-label="View PT Compact information for Washington, DC">
+    <a class="northeast-label-link" data-state="DC" href="https://www.ptcompactstates.com/s/washington-dc-pt-compact" target="_top" aria-label="DC — View PT Compact information for Washington, DC">
+      <title>Washington, DC PT Compact information</title>
       <g class="northeast-label-container active" transform="translate(960 370)">
         <rect x="-20" y="-12" width="40" height="24" rx="4" />
         <text aria-hidden="true">DC</text>
       </g>
     </a>
-    <a class="northeast-label-link" data-state="MD" href="https://www.ptcompactstates.com/s/maryland-pt-compact" target="_top" aria-label="View PT Compact information for Maryland">
+    <a class="northeast-label-link" data-state="MD" href="https://www.ptcompactstates.com/s/maryland-pt-compact" target="_top" aria-label="MD — View PT Compact information for Maryland">
+      <title>Maryland PT Compact information</title>
       <g class="northeast-label-container active" transform="translate(960 310)">
         <rect x="-20" y="-12" width="40" height="24" rx="4" />
         <text aria-hidden="true">MD</text>

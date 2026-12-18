@@ -64,7 +64,18 @@ assert(inlineCss.includes('main .rich-text:has(.ptc-map-jobboardly)'));
 assert(jobboardlyHtml.includes('Explore PT Compact Guides by State'));
 assert(jobboardlyHtml.includes('https://www.ptcompactstates.com/faq'));
 assert(jobboardlyHtml.includes('https://www.ptcompactstates.com/jobs'));
-assert(jobboardlyHtml.includes('https://www.ptcompactstates.com/'));
+assert.match(jobboardlyHtml, /class="ptc-map-jobboardly__resource-card" href="https:\/\/www\.ptcompactstates\.com\/compact-state-guide"[^>]*>\s*<span[^>]*>Compact Guide/);
+const banner = await readFile('index.html', 'utf8');
+assert(banner.includes('Click on each state to search current PT/PTA jobs'));
+for (const source of [banner, mapSvg]) {
+  for (const code of 'NH MA RI CT NJ MD DE DC VT'.split(' ')) {
+    const links = [...source.matchAll(/<a\b([^>]+)>\s*<title>([^<]+)<\/title>/g)]
+      .filter(([, attrs]) => attrs.includes(`data-state="${code}"`));
+    assert.equal(links.length, 2, `Missing shape or label tooltip for ${code}`);
+    assert.equal(links[0][2], links[1][2]);
+    assert(links[1][1].includes(`aria-label="${code} — `));
+  }
+}
 
 const getPathGeometry = (svg) => [...svg.matchAll(/<path\b[^>]*\bd="([^"]+)"/g)].map(([, path]) => path);
 const getLabelPositions = (svg) => [...svg.matchAll(/\btransform="(translate\([^"]+\))"/g)].map(([, position]) => position);

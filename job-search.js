@@ -160,7 +160,7 @@
         <div class="ptc-chips"></div>
         <h2 aria-live="polite" aria-atomic="true" tabindex="-1"></h2>
         <div class="ptc-list"></div><nav aria-label="Results pages"></nav>
-        <a class="ptc-native" href="${native}">Browse all jobs on JobBoardly</a>
+        <a class="ptc-native" href="${native}">Browse all jobs on PTCompactStates.com</a>
       </section>
     </div>`;
   // Only suppress JobBoardly's generated duplicate adjacent to this exact embed.
