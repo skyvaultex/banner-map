@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual as equal } from 'node:util';
 import { createClient, isId } from './client.mjs';
+import { signalSearchRefresh } from './search-refresh.mjs';
 import { practiceSettings } from './classifier.mjs';
 import { catalog, isActive, plan, verifyUpdate } from './sync.mjs';
 
@@ -52,25 +53,29 @@ export async function migrate(client, snapshot, journal, record, rollback = fals
   const attempted = new Set(journal.map(entry => entry.id));
   if (!rollback && journal.some(entry => entry.rollback)) throw new Error('Rollback started. Re-plan before applying.');
   let updated = 0;
-  for (const { before, planned } of snapshot.missing) {
-    if (!before || (rollback && !attempted.has(before.id))) continue;
-    const current = await client.job(before.id);
-    const target = rollback ? before.category_ids : planned;
-    if (!isActive(current) || !equal(unchanged(current), unchanged(before)) || !target.length ||
-        !equal(current.categories, current.category_ids.map(id => index.ids.get(id)))) throw new Error(`Changed or inactive job ${before.id}`);
-    if (!before.category_ids.length || !before.category_ids.every(id => planned.includes(id)) ||
-        !planned.every(id => before.category_ids.includes(id) || snapshot.ids.includes(id))) throw new Error('Invalid settings-only plan');
-    if (sameIds(current.category_ids, target)) continue;
-    if (rollback ? !sameIds(current.category_ids, planned) :
-        !equal(current, before) || !equal(plan(current, index, true).category_ids, planned)) {
-      throw new Error(`Stale plan for job ${before.id}`);
+  try {
+    for (const { before, planned } of snapshot.missing) {
+      if (!before || (rollback && !attempted.has(before.id))) continue;
+      const current = await client.job(before.id);
+      const target = rollback ? before.category_ids : planned;
+      if (!isActive(current) || !equal(unchanged(current), unchanged(before)) || !target.length ||
+          !equal(current.categories, current.category_ids.map(id => index.ids.get(id)))) throw new Error(`Changed or inactive job ${before.id}`);
+      if (!before.category_ids.length || !before.category_ids.every(id => planned.includes(id)) ||
+          !planned.every(id => before.category_ids.includes(id) || snapshot.ids.includes(id))) throw new Error('Invalid settings-only plan');
+      if (sameIds(current.category_ids, target)) continue;
+      if (rollback ? !sameIds(current.category_ids, planned) :
+          !equal(current, before) || !equal(plan(current, index, true).category_ids, planned)) {
+        throw new Error(`Stale plan for job ${before.id}`);
+      }
+      await record({ id: current.id, rollback });
+      const saved = await client.update(current.id, target);
+      for (const result of [saved, await client.job(current.id)]) {
+        verifyUpdate(current, result, target, index.ids, rollback);
+      }
+      updated++;
     }
-    await record({ id: current.id, rollback });
-    const saved = await client.update(current.id, target);
-    for (const result of [saved, await client.job(current.id)]) {
-      verifyUpdate(current, result, target, index.ids, rollback);
-    }
-    updated++;
+  } finally {
+    if (updated) void signalSearchRefresh();
   }
   return updated;
 }
@@ -144,4 +149,7 @@ async function run([mode, file, approved, ...extra]) {
   console.log('Verified updates:', await migrate(client, JSON.parse(data), journal, record, rollback));
 }
 
-if (import.meta.main) await run(process.argv.slice(2));
+if (import.meta.main) {
+  try { await run(process.argv.slice(2)); }
+  catch (error) { console.error(error.message); process.exitCode = 1; }
+}

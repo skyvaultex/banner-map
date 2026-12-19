@@ -68,6 +68,7 @@ jobs:
         env:
           JOBBOARDLY_API_KEY: ${{ secrets.JOBBOARDLY_API_KEY }}
           CATEGORY_ROLLBACK_KEY: ${{ secrets.CATEGORY_ROLLBACK_KEY }}
+          SEARCH_SIGNAL_SECRET: ${{ secrets.SEARCH_SIGNAL_SECRET }}
           ARTIFACT_ID: ${{ steps.backup.outputs.artifact-id }}
           SNAPSHOT_DIGEST: ${{ steps.plan.outputs.snapshot }}
         run: node scripts/job-categorization/scheduled.mjs apply

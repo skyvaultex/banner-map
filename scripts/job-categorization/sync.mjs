@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { classify, practiceSettings } from './classifier.mjs';
 import { createClient, isId } from './client.mjs';
+import { signalSearchRefresh } from './search-refresh.mjs';
 
 const fold = name => name.trim().toLowerCase().replace(/[\s-]+/g, ' ');
 const work = ['Travel', 'Per Diem', 'Temp to Perm', 'Permanent'];
@@ -100,12 +101,14 @@ export async function sync(client, { apply = false, jobId } = {}) {
   const now = Date.now();
   const rows = jobs.filter(job => isActive(job, now)).map(job => plan(job, index));
   let applied = 0;
-  if (apply) {
-    for (const row of rows) {
+  try {
+    for (const row of apply ? rows : []) {
       if (!row.additions.length) continue;
       await applyRow(client, row.id, index, (_, current) => isDeepStrictEqual(current, row));
       applied++;
     }
+  } finally {
+    if (applied) void signalSearchRefresh();
   }
   return { mode: apply ? 'apply' : 'management dry-run', requiredCategoryIds, rows,
     totals: { retrieved: jobs.length, excluded: jobs.length - rows.length, ...summarize(rows), applied } };

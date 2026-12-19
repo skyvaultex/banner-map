@@ -5,6 +5,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { createClient, isId, PaginationDrift } from './client.mjs';
 import { applyRow, catalog, sync } from './sync.mjs';
 
+import { signalSearchRefresh } from './search-refresh.mjs';
+
 const limit = 100;
 const digest = data => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const fingerprint = (job, row) => digest([job.updated_at, job.category_ids, row]);
@@ -64,16 +66,19 @@ export async function execute(client, snapshot, run, metrics) {
     throw new Error('Invalid batch');
   }
   const index = catalog(await client.categories());
-  for (const target of targets) {
-    try {
+  const initial = metrics.updated;
+  try {
+    for (const target of targets) {
       await applyRow(client, target.id, index, (fresh, row) =>
         fingerprint(fresh, row) === target.hash && digest(target.original) === digest(fresh.category_ids) &&
         digest(target.planned) === digest(row.category_ids));
       metrics.updated++;
-    } catch (error) {
-      metrics.failed++;
-      throw error;
     }
+  } catch (error) {
+    metrics.failed++;
+    throw error;
+  } finally {
+    if (metrics.updated > initial) void signalSearchRefresh();
   }
 }
 
