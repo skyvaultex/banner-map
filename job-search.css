@@ -54,6 +54,8 @@
 [data-ptc-job-search][data-ready] article p { font-size: 16px !important; color: var(--ink); }
 [data-ptc-job-search][data-ready] article .ptc-meta { font-size: 14px !important; color: #455574; }
 [data-ptc-job-search][data-ready] article .ptc-compact { color: var(--navy); background: #fdf5da; }
+[data-ptc-job-search][data-ready] article.ptc-highlighted { background: #fff9e6; border-color: var(--gold); box-shadow: inset 4px 0 var(--gold); }
+[data-ptc-job-search][data-ready] article .ptc-placement { margin: 0 0 .5rem; border-radius: 4px; background: var(--navy); color: white; font-weight: 700; }
 [data-ptc-job-search][data-ready] .ptc-logo { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 10px; background: #f2f5fb; color: var(--navy); font-weight: 700; overflow: hidden; }
 [data-ptc-job-search][data-ready] .ptc-logo img { width: 48px !important; height: 48px !important; object-fit: contain; margin: 0 !important; background: white; }
 @media (max-width: 480px) {

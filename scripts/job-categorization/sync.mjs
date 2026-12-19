@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { classify } from './classifier.mjs';
+import { classify, practiceSettings } from './classifier.mjs';
 import { createClient, isId } from './client.mjs';
 
 const fold = name => name.trim().toLowerCase().replace(/[\s-]+/g, ' ');
@@ -25,7 +25,7 @@ export function catalog(categories) {
   return { names, ids };
 }
 
-export function plan(job, index) {
+export function plan(job, index, settingsOnly = false) {
   const { evidence, review } = classify(job);
   let existing, ids;
   if (index) {
@@ -40,6 +40,7 @@ export function plan(job, index) {
   const assigned = new Set(existing.map(fold));
   const additions = [];
   for (const { category } of evidence) {
+    if (settingsOnly && (!practiceSettings.includes(category) || practiceSettings.some(name => assigned.has(fold(name))))) continue;
     if (assigned.has(fold(category))) continue;
     if (work.includes(category) && work.some(name => assigned.has(fold(name)))) {
       review.push(`Existing work category conflicts with ${category}`);
@@ -65,7 +66,7 @@ export function summarize(rows) {
     manualReview: rows.filter(row => row.review.length).length };
 }
 
-export function verifyUpdate(before, after, expectedIds, namesById) {
+export function verifyUpdate(before, after, expectedIds, namesById, restoring = false) {
   const allowed = new Set(['categories', 'category_ids', 'updated_at']);
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
     if (!allowed.has(key) && !isDeepStrictEqual(before[key], after[key])) {
@@ -74,16 +75,16 @@ export function verifyUpdate(before, after, expectedIds, namesById) {
   }
   const ids = after.category_ids;
   if (!Array.isArray(ids) || ids.length !== expectedIds.length || new Set(ids).size !== ids.length ||
-      !expectedIds.every(id => ids.includes(id)) || !before.category_ids.every(id => ids.includes(id)) ||
+      !expectedIds.every(id => ids.includes(id)) || (!restoring && !before.category_ids.every(id => ids.includes(id))) ||
       !isDeepStrictEqual(after.categories, ids.map(id => namesById.get(id))) || !isActive(after)) {
     throw new Error(`Unverified update for ${before.id}; stop and inspect the board`);
   }
 }
 
-export async function applyRow(client, id, index, matchesSnapshot) {
+export async function applyRow(client, id, index, matchesSnapshot, settingsOnly = false) {
   const fresh = await client.job(id);
   if (fresh.id !== id || !isActive(fresh)) throw new Error(`Job ${id} changed or inactive; rerun dry-run`);
-  const current = plan(fresh, index);
+  const current = plan(fresh, index, settingsOnly);
   if (!current.additions.length || !matchesSnapshot(fresh, current)) throw new Error(`Job ${id} changed; rerun dry-run`);
   const updated = await client.update(id, current.category_ids);
   verifyUpdate(fresh, updated, current.category_ids, index.ids);

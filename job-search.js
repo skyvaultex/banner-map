@@ -10,8 +10,9 @@
   const lower = value => text(value).toLowerCase();
   const groups = { profession: 'Profession', work: 'Work arrangement', setting: 'Practice setting' };
   const work = ['Travel', 'Per Diem', 'Temp to Perm', 'Permanent'];
-  const setting = ['Skilled Nursing', 'Acute Care', 'Home Health', 'Outpatient', 'Rehab'];
-  const aliases = new Map([...work, ...setting, 'PT', 'PTA'].map(name => [lower(name), name]));
+  const setting = ['Skilled Nursing', 'Acute Care', 'Home Health', 'Outpatient', 'Rehab',
+    'Inpatient', 'Senior Living', 'School-Based', 'Other'];
+  const aliases = new Map([...work, ...setting, 'PT', 'PTA'].map(name => [lower(name).replace(/-/g, ' '), name]));
   for (const [name, code] of [['Physical Therapist', 'PT'], ['Physical Therapist Assistant', 'PTA']]) {
     aliases.set(lower(name), code);
     aliases.set(lower(`${name} (${code})`), code);
@@ -79,7 +80,9 @@
     const logo = text(row.company?.logo);
     const published = new Date(text(row.published_at));
     const posted = Number.isNaN(published.getTime()) ? '' : postedFormat.format(published);
+    const expires = row.expires_at == null ? Infinity : Date.parse(text(row.expires_at));
     return { title, url, company, location, state: stateOf(location), categories, keywords,
+      expires, pinned: row.sticky === true, highlighted: row.highlighted === true,
       logo: logo.startsWith('https://cdn.jobboardly.com/') ? logo : '',
       salary: salaryLabel(row.salary), employment: employmentTypes.get(row.arrangement) || '', posted };
   }
@@ -99,11 +102,32 @@
     return { profession: [...profession], work, setting };
   }
 
+  function hasCategory(job, key, value) {
+    if (key === 'setting' && value === 'Other') {
+      return !job.categories.some(name => name !== 'Other' && setting.includes(name));
+    }
+    return job.categories.includes(value);
+  }
+
   function matches(job, filters, skip) {
     return (!filters.q || job.keywords.includes(lower(filters.q))) &&
       (!filters.state || filters.state === job.state) && (!filters.compact || active.has(job.state)) &&
       Object.keys(groups).every(key => key === skip || !filters[key]?.length ||
-        filters[key].some(value => job.categories.includes(value)));
+        filters[key].some(value => hasCategory(job, key, value)));
+  }
+
+  function rankedResults(jobs, filters, now = Date.now()) {
+    // Stable partition: preserve feed order within each group, never boost a non-match.
+    const pinned = [], regular = [];
+    for (const job of jobs) {
+      if (!matches(job, filters)) continue;
+      if ((job.pinned || job.highlighted) && !(job.expires > now)) {
+        regular.push({ ...job, pinned: false, highlighted: false });
+      } else {
+        (job.pinned ? pinned : regular).push(job);
+      }
+    }
+    return pinned.concat(regular);
   }
 
   function paginate(jobs, requested, size = 10) {
@@ -126,6 +150,8 @@
     const p = new URL(url).searchParams;
     const state = p.get('state');
     const filters = { q: text(p.get('q')), state: states.has(state) ? state : '', compact: p.get('compact') === '1', page: Number(p.get('page')) || 1 };
+    // Accept old shared links, but emit only the current filter name.
+    if (p.getAll('setting').includes('Unspecified')) p.append('setting', 'Other');
     for (const key of Object.keys(groups)) filters[key] = options[key].filter(value => p.getAll(key).includes(value));
     return filters;
   }
@@ -141,7 +167,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports && typeof document === 'undefined') {
-    module.exports = { stateOf, active, normalize, parseFeed, optionsFor, matches, paginate, pageWindow, readFilters, writeFilters };
+    module.exports = { stateOf, active, normalize, parseFeed, optionsFor, matches, rankedResults, paginate, pageWindow, readFilters, writeFilters };
     return;
   }
 
@@ -182,7 +208,7 @@
   const layout = () => { find('details').open = wide.matches; };
   wide.addEventListener('change', layout);
   layout();
-  let jobs, options, filters;
+  let jobs, options, filters, placementTimer;
 
   function add(parent, tag, content) {
     const node = document.createElement(tag);
@@ -232,7 +258,19 @@
     }
   }
   function render(method) {
-    const results = jobs.filter(job => matches(job, filters));
+    const now = Date.now();
+    const results = rankedResults(jobs, filters, now);
+    // Retire paid treatment even if a visitor leaves the results open past expiry.
+    clearTimeout(placementTimer);
+    let nextExpiry = Infinity;
+    for (const job of results) {
+      if (job.pinned || job.highlighted) nextExpiry = Math.min(nextExpiry, job.expires);
+    }
+    if (Number.isFinite(nextExpiry)) {
+      placementTimer = setTimeout(() => {
+        if (root.isConnected && jobs) render('replaceState');
+      }, Math.min(nextExpiry - now, 2147483647));
+    }
     const { page, pages, items } = paginate(results, filters.page);
     filters.page = page;
     const url = writeFilters(location.href, filters);
@@ -250,7 +288,7 @@
       box.checked = compact ? filters.compact : filters[key].includes(value);
       if (box.checked) chip(value, { [key]: compact ? false : filters[key].filter(v => v !== value) });
       if (!compact) {
-        const count = jobs.filter(job => job.categories.includes(value) && matches(job, filters, key)).length;
+        const count = jobs.filter(job => hasCategory(job, key, value) && matches(job, filters, key)).length;
         box.disabled = !count && !box.checked;
         box.nextElementSibling.textContent = `${value} (${count})`;
       }
@@ -275,6 +313,10 @@
         image.src = job.logo;
       }
       const body = add(card, 'div', '');
+      if (job.highlighted) card.classList.add('ptc-highlighted');
+      if (job.pinned || job.highlighted) {
+        add(body, 'span', job.pinned ? 'Pinned' : 'Promoted').className = 'ptc-placement';
+      }
       add(add(body, 'h3', ''), 'a', job.title).href = job.url;
       add(body, 'p', [job.company, job.location || 'Location not specified'].filter(Boolean).join(' · '));
       const meta = [job.salary, job.employment, job.posted && `Posted ${job.posted}`].filter(Boolean);
@@ -309,6 +351,7 @@
   };
   window.addEventListener('popstate', restore);
   async function load() {
+    clearTimeout(placementTimer);
     jobs = null;
     for (const node of [fields, chips, nav, list]) node.replaceChildren();
     status.textContent = 'Loading jobs…';

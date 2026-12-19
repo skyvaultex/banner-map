@@ -13,7 +13,18 @@ Classification uses the first supported evidence per category, independently pri
 
 Run `node --test tests/job-categorization.test.js` for offline tests. All HTTP writes in tests are simulated.
 
-## Scheduled production runbook (prepared locally, not activated)
+## Practice setting expansion — local proposal, not deployed
+
+`setting-review.csv` lists the 192 public jobs missing settings at review time. 63 jobs have 65 supported additions (two dual-setting roles). 129 are unresolved, not an Other category. Regenerate the live read-only assessment with `node scripts/job-categorization/settings-backfill.mjs --public`. Results change with the feed. Other is a search-only filter for jobs without a recognized setting, not a category or a claim about a listing's text. Legacy `?setting=Unspecified` URLs resolve to `?setting=Other`.
+
+Keep Skilled Nursing 19899, Acute Care 19900, Home Health 19901, Outpatient 19902 and Rehab 19903. Only after approval, create or confirm unique Inpatient, Senior Living and School-Based categories in JobBoardly. Do not create Inpatient Rehabilitation separately: Rehab already captures it. Inpatient covers general inpatient work, not inferred acute care. The existing hourly workflow consumes the same classifier. New settings are optional for ongoing sync (missing names go to review), but **all eight** must resolve before a private backfill. Do not merge these rules into an enabled scheduled workflow before approval.
+
+1. Run `node scripts/job-categorization/settings-backfill.mjs --catalog` to check IDs (read-only). Confirm all eight resolve before pausing. Coordinate a maintenance window; set the repository variable `JOB_CATEGORIZATION_ENABLED` to `false` and wait for queued and running batches to finish before making a plan. Restore its previous value after the window; if review is delayed, resume the original workflow and repeat the dry run under a new pause before applying. Use the correct board key in the environment, Node 26, and a private directory outside this checkout. Do not commit authenticated snapshots or logs.
+2. Run `node scripts/job-categorization/settings-backfill.mjs --dry-run /private/settings.json` using a new absolute path in that directory. This is GET-only. It records original job data for every target and prints the plan SHA-256. Review the actual inventory, category IDs, evidence, additions and totals. Public URLs are not write IDs.
+3. Only after explicit review, `node scripts/job-categorization/settings-backfill.mjs --apply /private/settings.json REVIEWED_SHA256`. Never use the general sync apply command for this migration. Only unassigned jobs are targeted; unrelated categories, including work and profession, are preserved. Each PATCH is journaled before sending and checked against a separate GET. A changed job stops the batch; inspect before resuming. Keep the snapshot and adjacent `.jsonl` journal together. Re-run the public audit and an authenticated dry run with a new path to verify.
+4. If rollback is approved, keep scheduled writes paused, revert or disable the expanded rules first, then run `node scripts/job-categorization/settings-backfill.mjs --rollback /private/settings.json REVIEWED_SHA256`. Only attempted jobs still matching the planned category set and unchanged content are eligible. Stop for manual review if a job has changed or expired. Do not re-enable expanded automation after a rollback unless reapplication is intended. On success verify the new category links, counts and hourly workflow after resuming.
+
+## Scheduled production runbook
 
 ### Design and scope
 

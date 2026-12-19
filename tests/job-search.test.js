@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { stateOf, active, normalize, parseFeed, optionsFor, matches, paginate, pageWindow, readFilters, writeFilters } = require('../job-search');
+const { stateOf, active, normalize, parseFeed, optionsFor, matches, rankedResults, paginate, pageWindow, readFilters, writeFilters } = require('../job-search');
 const base = 'https://www.ptcompactstates.com/jobs';
 const row = {
   title: 'Clinical lead', company: { name: 'Well Clinic', location: 'Dallas, Texas, United States' },
@@ -48,6 +48,28 @@ const unknown = normalize({ ...row, company: { location: 'Portland' } });
 const options = optionsFor([pt, pta]);
 const jobs = Array.from({ length: 23 }, (_, i) => i);
 
+test('pins only matching listings before pagination and preserves feed order within groups', () => {
+  const rows = Array.from({ length: 12 }, (_, i) => ({ ...row, title: `Job ${i}`, highlighted: i === 8 }));
+  const jobs = parseFeed([...rows, { ...ptaRow, sticky: true }, { ...row, sticky: true, title: 'Job A' },
+    { ...row, sticky: true, highlighted: true, title: 'Job B' }, { ...row, sticky: true, title: 'Other' }]);
+  const results = rankedResults(jobs, { state: 'TX', profession: ['PT'], q: 'job', compact: true, work: ['Travel'], setting: ['Home Health'] });
+  assert.deepEqual(results.map(j => j.title), ['Job A', 'Job B', ...rows.map(j => j.title)]);
+  assert.equal(paginate(results, 1).items[0].title, 'Job A');
+  assert.equal(paginate(results, 2).items[0].highlighted, true);
+  assert.deepEqual(rankedResults(jobs, { state: 'CA', profession: ['PTA'] }), [jobs[12]]);
+  assert.equal(jobs[0].title, 'Job 0');
+});
+
+test('placement expires at the deadline and malformed expiry or non-boolean flags cannot promote', () => {
+  const deadline = '2027-01-01T00:00:00-06:00';
+  const jobs = parseFeed([row, ...[deadline, 'invalid'].map(expires_at => ({ ...row, expires_at, sticky: true, highlighted: true })),
+    { ...row, sticky: 'false', highlighted: 1 }]);
+  assert.equal(rankedResults(jobs, {}, Date.parse(deadline) - 1)[0], jobs[1]);
+  const expired = rankedResults(jobs, {}, Date.parse(deadline));
+  assert.equal(expired[0], jobs[0]);
+  assert.ok(expired.every(job => !job.pinned && !job.highlighted));
+});
+
 test('normalizes JobBoardly structured data', () => {
   assert.deepEqual(pt.categories, ['PT', 'Travel', 'Home Health']);
   assert.equal(pt.state, 'TX');
@@ -58,6 +80,24 @@ test('valid empty array', () => assert.deepEqual(parseFeed([]), []));
 test('bad entries do not break valid listings', () => assert.deepEqual(parseFeed([null, {}, row]), [pt]));
 test('rejects unsafe job links', () => assert.throws(() => parseFeed([{ ...row, links: { self: 'javascript:alert(1)' } }])));
 test('missing categories are allowed', () => assert.deepEqual(normalize({ ...row, categories: null }).categories, []));
+test('legacy Unspecified URLs normalize to one Other selection alongside existing filters', () => {
+  const url = `${base}?ref=guide&setting=Unspecified&setting=Other&setting=Inpatient&state=TX#jobs`;
+  const filters = readFilters(url, options);
+  assert.deepEqual(filters.setting, ['Inpatient', 'Other']);
+  assert.equal(writeFilters(url, filters), `${base}?ref=guide&state=TX&setting=Inpatient&setting=Other#jobs`);
+  assert.deepEqual(readFilters(`${base}?setting=Unspecified`, options).setting, ['Other']);
+  assert.ok(!matches({ ...pt, categories: ['Other', 'Rehab'] }, { setting: ['Other'] }));
+});
+test('expanded setting deep links, derived Other and paid filtering agree', () => {
+  for (const name of ['School-Based', 'Senior Living', 'Inpatient', 'Other']) {
+    const categories = name === 'Other' ? [{ name: 'Travel' }] : [{ name }];
+    const listing = normalize({ ...row, categories, sticky: true });
+    const filters = readFilters(writeFilters(base, { setting: [name] }), options);
+    assert.deepEqual(filters.setting, [name]);
+    assert.deepEqual(rankedResults([pt, listing], filters), [listing]);
+    assert.equal(matches(listing, { setting: ['Other'] }), name === 'Other');
+  }
+});
 test('additional profession comes from an actual category', () => assert.deepEqual(optionsFor([{ categories: ['Occupational Therapist (OT)', 'Travel'] }]).profession, ['PT', 'PTA', 'Occupational Therapist (OT)']));
 for (const [name, job, filters, expected] of [
   ['case-insensitive title', pt, { q: ' CLINICAL ' }, true],
@@ -219,7 +259,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     if (url.href === `${origin}/`) return route.fulfill({ contentType: 'text/html', body: '<iframe width="1100" height="1000" src="https://banner.test/"></iframe>' });
     if (url.href === `${base}.json`) {
       calls++;
-      return route.fulfill({ status: calls === 1 ? 503 : 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: [detailed, ...Array(11).fill(row), ptaRow] });
+      return route.fulfill({ status: calls === 1 ? 503 : 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: [{ ...row, highlighted: true }, ...Array(10).fill(row), { ...detailed, sticky: true, highlighted: true }, ptaRow] });
     }
     if ([origin, apex].includes(url.origin) && route.request().isNavigationRequest() && url.pathname !== '/job-search-test-page.html') {
       const script = `<script defer src="${cdn}/jobboardly-job-search-loader.js"></script>`;
@@ -248,12 +288,16 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   assert.equal(await page.locator('article').count(), 10);
   assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
   assert.equal(await page.locator('.ptc-logo').first().innerText(), 'WC');
+  assert.deepEqual(await page.locator('article.ptc-highlighted .ptc-placement').allTextContents(), ['Pinned', 'Promoted']);
+  assert.equal(await page.locator('article').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 249, 230)');
   assert.equal(await page.locator('.ptc-meta').innerText(), '$42.50–$55 hourly · Part-time · Posted Dec 13, 2026');
   assert.equal(await page.locator('.ptc-compact').count(), 10);
   for (const [selector, size] of [['article h3 a', '18px'], ['h2', '22px']]) {
     assert.equal(await page.locator(selector).first().evaluate(el => getComputedStyle(el).fontSize), size);
   }
   assert.ok(await page.getByLabel('Permanent (0)').isDisabled());
+  assert.ok(await page.getByLabel('Other (1)').isEnabled());
+  assert.ok(await page.getByLabel('School-Based (0)').isDisabled());
   const title = page.locator('article h3 a').first();
   const decoration = () => title.evaluate(el => getComputedStyle(el).textDecorationLine);
   assert.equal(await decoration(), 'none');
@@ -270,6 +314,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   assert.equal(await page.locator('.ptc-compact').count(), 2);
   await page.waitForFunction(() => document.activeElement.matches('h2') && document.activeElement.getBoundingClientRect().top >= 0);
   await page.getByLabel('PTA (1)').check();
+  assert.equal(await page.locator('.ptc-placement').count(), 0);
   assert.equal(await page.locator('article').count(), 1);
   await page.goBack();
   await page.getByText('13 jobs · Page 2 of 2').waitFor();
@@ -289,6 +334,10 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     const { violations } = await new AxeBuilder({ page }).analyze();
     assert.deepEqual(violations.map(v => [v.id, v.nodes.map(n => n.target)]), []);
   }
+  await page.goto(`${origin}/custom-job-search?setting=Unspecified`);
+  await page.getByText('1 job · Page 1 of 1').waitFor();
+  assert.ok(await page.getByLabel('Other (1)').isChecked());
+  assert.equal(page.url(), `${origin}/custom-job-search?setting=Other`);
   // A rejected bootstrap request must surface Retry, not trigger an automatic second fetch.
   await page.route(`${base}.json`, route => route.abort(), { times: 1 });
   await page.goto(`${origin}/custom-job-search`);

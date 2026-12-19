@@ -12,6 +12,24 @@ const settings = new Map([
   ['Outpatient', /\bout ?patient\b/gi],
   ['Rehab', /\b(?:inpatient rehab(?:ilitation)?|rehab(?:ilitation)? hospital|irf|rehab)\b/gi]
 ]);
+// Secondary evidence for otherwise unclassified jobs. Inpatient rehab stays under Rehab.
+const additional = new Map([
+  ['Inpatient', /\binpatient\b(?! (?:rehab|rehabilitation|acute))/gi],
+  ['Senior Living', /\b(?:senior|assisted) living\b/gi],
+  ['School-Based', /\bschool based\b/gi]
+]);
+export const practiceSettings = [...settings.keys(), ...additional.keys()];
+const titleSettings = new Map([...additional, ['Home Health', /\bin home physical therap(?:ist|y)\b/gi]]);
+const fallback = new Map([
+  ['Skilled Nursing', /\bsnf \/ long term care setting\b/gi],
+  ['Home Health', /\b(?:performing home health visits|as a home health physical therap(?:ist|y)|visits to patients['’] homes)\b/gi],
+  ['Outpatient', /\b(?:performing outpatient visits|outpatient orthopedic center (?:is seeking|and be part)|clinic offers [^.;]{0,35}outpatient therapy space|outpatient physical therapy provider seeking|treatment of outpatients|treatments for inpatient and outpatient individuals|your work may include: ?outpatient pediatric rehabilitation)\b/gi],
+    ['Acute Care', /\bacute \/ inpatient(?= \()/gi],
+  ['Rehab', /\b(?:physical therapist(?: assistant)?, (?:inpatient|acute) rehab(?:ilitation)?|primary coverage in acute rehabilitation|inpatient rehab(?:ilitation)? (?:hospital|facility) (?:offering|opening|committed))\b/gi],
+  ['Inpatient', /\b(?:setting: inpatient(?! rehab)|treatment of inpatients|treatments for inpatient and outpatient individuals)\b/gi],
+  ['Senior Living', /\b(?:position at our senior living community|in our (?:beautiful )?senior living community|senior living opportunity in|at a partnered assisted living facility|setting: (?:senior|assisted) living)\b/gi],
+  ['School-Based', /\b(?:school setting(?= (?:part|full) time)|join our team for the school year|setting: school(?: based)?|school based physical therapist(?: assistant)? (?:position|role))\b/gi]
+]);
 const clean = value => typeof value === 'string' ? value.replace(/&amp;/gi, '&').replace(/[-‐‑–—]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
 const across = /work across\b[^.;]*$/i;
 const role = /^(?:licensed |float |orthopedic )*(?:physical therap(?:ist|y)|pta?\b|therapist\b|assignment\b|position\b|role\b|job\b)/i;
@@ -25,6 +43,7 @@ function evidenceFor(name, pattern, text, source) {
     const right = after.slice(0, 65);
     if (/\b(?:not|no|non|without|excluding|post|sub|former|previous|prior|experience|benefits?|reimbursement|willingness to|ability to)\b/i.test(left) ||
         /^(?:experience|preferred|required|benefits?|reimbursement|stipend|expenses|insurance|allowance|bonus|options?|as needed|alternative|available|opportunities|nursing agency|agency|network)\b/i.test(right)) continue;
+    if (name === 'Acute Care' && /\blong term$/i.test(before)) continue;
     if (name === 'Travel' && !role.test(after) && !/^(?:position|contract|therapy|assignment|job|outpatient|home health|acute care|snf)\b/i.test(after) &&
         !(source === 'title' && !after && /\b(?:therapist|assistant|pta?)$/i.test(before)) && !/(?:job type|employment type):$/i.test(before)) continue;
     if (name === 'Permanent' && /(?:temp(?:orary)? to|temporary and|potential for)$/i.test(before)) continue;
@@ -61,9 +80,15 @@ export function classify(job) {
   description = description.replace(/company\/brand:.*?(?=location:|compensation:|schedule:|$)/gi, ' ')
     .replace(/physical rehabilitation network\s*\(prn\)|\(prn\) and its family of brands/gi, ' ');
   const evidence = [], review = [];
+  const existing = (job.categories ?? []).map(c => typeof c === 'string' ? c : c.name);
   for (const [group, rules] of [['work', types], ['setting', settings]]) {
     const find = (text, source) => [...rules].map(([name, pattern]) => evidenceFor(name, pattern, text, source)).filter(Boolean);
     const hits = find(title, 'title');
+    // HTML imports sometimes join a field value directly to the next label.
+    if (group === 'setting') description = description
+      .replace(/(snf|outpatient|home health|acute care|inpatient)(?=Contract Length:)/gi, '$1 ')
+      .replace(/([a-z])Setting:/g, '$1 Setting:')
+      .replace(/school setting(?=(?:part|full) time)/gi, 'School Setting ');
     if (group === 'work' && hits.length && /\b(?:or|optional|alternative|options?)\b/i.test(title)) {
       review.push('work: alternative arrangements in title');
       continue;
@@ -76,9 +101,32 @@ export function classify(job) {
         continue;
       }
     }
-    const existing = (job.categories ?? []).map(c => typeof c === 'string' ? c : c.name);
+    if (!hits.length && group === 'setting' && !existing.some(name => practiceSettings.includes(name))) {
+      for (const [name, pattern] of titleSettings) {
+        const hit = evidenceFor(name, pattern, title, 'title');
+        if (hit) hits.push(hit);
+      }
+      if (!hits.length) {
+        for (const [name, pattern] of fallback) {
+          const match = description.matchAll(pattern).next().value;
+          if (!match) continue;
+          const left = description.slice(0, match.index).slice(-65).split(/[.!?;]/).at(-1);
+          // Compensation and HR labels are not clinical experience requirements.
+          const context = left.replace(/(?:based on experience|prior to start of assignment|union position: no)/gi, '');
+          const right = description.slice(match.index + match[0].length, match.index + match[0].length + 55);
+          if (/\b(?:no|not|without|previous|prior|experience|excluding|former|preferred)\b/i.test(context) ||
+              /^\s*(?:experience|preferred|required|or |optional|background)/i.test(right)) continue;
+          hits.push({ category: name, source: 'description', match: match[0], context: left + match[0] + right });
+        }
+        if (hits.length === 2 && hits.every(h => ['Inpatient', 'Outpatient'].includes(h.category)) &&
+            /treatments for inpatient and outpatient individuals|treatment of inpatients.+treatment of outpatients/i.test(description)) {
+          evidence.push(...hits);
+          continue;
+        }
+      }
+    }
     if (!hits.length) {
-      if (!existing.some(name => rules.has(name))) review.push(`${group}: insufficient evidence`);
+      if (!existing.some(name => group === 'setting' ? practiceSettings.includes(name) : rules.has(name))) review.push(`${group}: insufficient evidence`);
     } else if (hits.length > 1 && (group === 'work' || hits.some(h => h.source === 'description' && !/work across/i.test(h.context)))) {
       review.push(`${group}: conflicting ${hits.map(h => h.category).join(' / ')}`);
     } else evidence.push(...hits);
