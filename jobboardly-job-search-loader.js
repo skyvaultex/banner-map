@@ -4,12 +4,16 @@
   if (!mount || mount.dataset.loading || mount.dataset.ready) return;
   const base = document.currentScript.src;
   mount.dataset.loading = 'true';
-  // Attach a rejection handler immediately: the network may fail before the UI loads.
-  const feed = /^(www\.)?ptcompactstates\.com$/.test(location.hostname)
-    ? `${location.origin}/jobs.json` : 'https://www.ptcompactstates.com/jobs.json';
-  mount.ptcFeed = fetch(feed, {
-    credentials: 'omit', signal: AbortSignal.timeout(20000)
-  }).catch(() => null);
+  const USE_CACHE = false;
+  if (USE_CACHE) mount.dataset.cache = '1';
+  if (mount.dataset.cache !== '1') {
+    // Attach a rejection handler immediately: the network may fail before the UI loads.
+    const feed = /^(www\.)?ptcompactstates\.com$/.test(location.hostname)
+      ? `${location.origin}/jobs.json` : 'https://www.ptcompactstates.com/jobs.json';
+    mount.ptcFeed = fetch(feed, {
+      credentials: 'omit', signal: AbortSignal.timeout(20000)
+    }).catch(() => null);
+  }
   const css = document.createElement('link');
   css.rel = 'stylesheet';
   css.href = new URL('job-search.css', base);

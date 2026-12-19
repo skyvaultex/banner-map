@@ -66,6 +66,10 @@
   const employmentTypes = new Map([['fulltime', 'Full-time'], ['parttime', 'Part-time'],
     ['contract', 'Contract'], ['temporary', 'Temporary'], ['internship', 'Internship']]);
 
+  function searchText({ title, company, location, categories }, description) {
+    return lower([title, company, location, ...categories, text(description)].join(' '));
+  }
+
   function normalize(row) {
     const title = text(row?.title);
     const url = text(row?.links?.self);
@@ -76,7 +80,7 @@
       const name = text(item?.name);
       return aliases.get(lower(name).replace(/-/g, ' ')) || name;
     }).filter(Boolean);
-    const keywords = lower([title, company, location, ...categories, text(row.description?.plain)].join(' '));
+    const keywords = searchText({ title, company, location, categories }, row.description?.plain);
     const logo = text(row.company?.logo);
     const published = new Date(text(row.published_at));
     const posted = Number.isNaN(published.getTime()) ? '' : postedFormat.format(published);
@@ -209,6 +213,101 @@
   wide.addEventListener('change', layout);
   layout();
   let jobs, options, filters, placementTimer;
+  const cached = root.dataset.cache === '1';
+  const api = 'https://ptbackend-topaz.vercel.app/api/search-';
+  const staleAge = 30 * 60000, maxAge = 60 * 60000;
+  let snapshot, generation = 0;
+  const warning = document.createElement('p');
+  if (cached) {
+    warning.hidden = true;
+    warning.textContent = 'Listings may be out of date. Check the job board for current openings.';
+    status.before(warning);
+  }
+
+  async function request(path, timeout = 20000) {
+    const response = await fetch(api + path, {
+      credentials: 'omit', signal: AbortSignal.timeout(timeout),
+      cache: path === 'manifest' ? 'no-store' : 'default'
+    });
+    if (!response.ok) throw new Error('Search index unavailable');
+    return response.json();
+  }
+
+  async function chunks(ids, count, timeout) {
+    const parts = await Promise.all(ids.map(async id => {
+      const part = await request(`index?id=${id}`, timeout);
+      if (!Array.isArray(part)) throw new Error('Invalid chunk');
+      return part;
+    }));
+    const rows = parts.flat();
+    if (rows.length !== count) throw new Error('Incomplete index');
+    return rows;
+  }
+
+  async function inventory(manifest) {
+    if (!manifest) throw new Error('Missing search manifest');
+    const { version, count, inventory, keywords, validatedAt } = manifest;
+    const valid = ids => Array.isArray(ids) && (!count || ids.length) &&
+      ids.every(id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id));
+    if (version !== 1 || !Number.isSafeInteger(count) || count < 0 || !valid(inventory) || !valid(keywords) ||
+        !Number.isSafeInteger(validatedAt) || validatedAt > Date.now() || Date.now() >= validatedAt + maxAge) {
+      throw new Error('Invalid or expired manifest');
+    }
+    const rows = await chunks(inventory, count);
+    const jobs = rows.map(row => {
+      const job = normalize(row);
+      if (!job) throw new Error('Invalid listing');
+      job.published = row.published_at == null ? -Infinity : Date.parse(text(row.published_at));
+      return job;
+    });
+    return { jobs, validatedAt, keywords, ready: !count };
+  }
+
+  async function withKeywords(source) {
+    // At 1.5 Mbps the 5k description index alone takes over 20 seconds.
+    const descriptions = await chunks(source.keywords, source.jobs.length, 45000);
+    if (descriptions.some(value => typeof value !== 'string')) throw new Error('Invalid keywords');
+    source.jobs.forEach((job, i) => { job.keywords = searchText(job, descriptions[i]); });
+    source.ready = true;
+    return source;
+  }
+
+  function unavailable() {
+    clearTimeout(placementTimer);
+    generation++;
+    jobs = snapshot = null;
+    warning.hidden = true;
+    for (const node of [fields, chips, nav, list]) node.replaceChildren();
+    find('details').hidden = input.disabled = find('form button').disabled = true;
+    status.textContent = 'Search unavailable. Browse all jobs using the link below.';
+    button(list, 'Retry', load);
+  }
+
+  async function searchDescriptions(source, token) {
+    try {
+      // Share downloads across edits, but only commit the latest navigation.
+      source.pending ??= withKeywords(source).catch(async error => {
+        if (!source.previous || snapshot !== source) throw error;
+        return withKeywords(await inventory(source.previous));
+      });
+      const result = await source.pending;
+      if (token !== generation) return;
+      if (result !== source) install(result);
+      else render('replaceState');
+    } catch {
+      if (token === generation) unavailable();
+    }
+  }
+
+  function install(source) {
+    snapshot = source;
+    jobs = source.jobs;
+    options = optionsFor(jobs);
+    fields.replaceChildren();
+    buildFields();
+    find('details').hidden = input.disabled = find('form button').disabled = false;
+    restore();
+  }
 
   function add(parent, tag, content) {
     const node = document.createElement(tag);
@@ -259,20 +358,42 @@
   }
   function render(method) {
     const now = Date.now();
-    const results = rankedResults(jobs, filters, now);
-    // Retire paid treatment even if a visitor leaves the results open past expiry.
     clearTimeout(placementTimer);
     let nextExpiry = Infinity;
+    let candidates = jobs, criteria = filters, pending = false;
+    if (cached) {
+      const token = ++generation;
+      const { validatedAt } = snapshot;
+      if (now >= validatedAt + maxAge) return unavailable();
+      const stale = now >= validatedAt + staleAge;
+      warning.hidden = !stale;
+      nextExpiry = validatedAt + (stale ? maxAge : staleAge);
+      const query = lower(filters.q);
+      pending = !!query && !snapshot.ready;
+      if (pending) searchDescriptions(snapshot, token);
+      // Scan long descriptions once, not once per facet and result.
+      criteria = { ...filters, q: '' };
+      candidates = [];
+      for (const job of jobs) {
+        if (!(job.expires > now)) continue;
+        if (job.published > now) nextExpiry = Math.min(nextExpiry, job.published);
+        if (!(job.published <= now)) continue;
+        nextExpiry = Math.min(nextExpiry, job.expires);
+        if (pending || (query && !job.keywords.includes(query))) continue;
+        candidates.push(stale && (job.pinned || job.highlighted) ?
+          { ...job, pinned: false, highlighted: false } : job);
+      }
+    }
+    const results = rankedResults(candidates, criteria, now);
+    // Retire paid treatment even if a visitor leaves the results open past expiry.
     for (const job of results) {
       if (job.pinned || job.highlighted) nextExpiry = Math.min(nextExpiry, job.expires);
     }
     if (Number.isFinite(nextExpiry)) {
-      placementTimer = setTimeout(() => {
-        if (root.isConnected && jobs) render('replaceState');
-      }, Math.min(nextExpiry - now, 2147483647));
+      placementTimer = setTimeout(refreshTime, Math.min(nextExpiry - now, 2147483647));
     }
     const { page, pages, items } = paginate(results, filters.page);
-    filters.page = page;
+    if (!pending) filters.page = page;
     const url = writeFilters(location.href, filters);
     if (url !== location.href) history[method](history.state, '', url);
     input.value = filters.q;
@@ -281,6 +402,7 @@
     const chip = (value, patch) => button(chips, `${value} ×`, () => update(patch, true)).setAttribute('aria-label', `Remove ${value}`);
     if (filters.q) chip(filters.q, { q: '' });
     if (filters.state) chip(states.get(filters.state), { state: '' });
+    const facets = new Map();
     for (const box of fields.querySelectorAll('input')) {
       const { key } = box.dataset;
       const value = box.value;
@@ -288,12 +410,25 @@
       box.checked = compact ? filters.compact : filters[key].includes(value);
       if (box.checked) chip(value, { [key]: compact ? false : filters[key].filter(v => v !== value) });
       if (!compact) {
-        const count = jobs.filter(job => hasCategory(job, key, value) && matches(job, filters, key)).length;
+        if (pending) {
+          box.disabled = false;
+          box.nextElementSibling.textContent = value;
+          continue;
+        }
+        if (cached && !facets.has(key)) facets.set(key, candidates.filter(job => matches(job, criteria, key)));
+        const count = cached ? facets.get(key).filter(job => hasCategory(job, key, value)).length :
+          jobs.filter(job => hasCategory(job, key, value) && matches(job, filters, key)).length;
         box.disabled = !count && !box.checked;
         box.nextElementSibling.textContent = `${value} (${count})`;
       }
     }
     if (chips.childElementCount) button(chips, 'Clear all', () => update(readFilters(native, options), true));
+    if (pending) {
+      status.textContent = 'Searching jobs…';
+      list.replaceChildren();
+      nav.replaceChildren();
+      return;
+    }
     status.textContent = results.length ? `${results.length} ${results.length === 1 ? 'job' : 'jobs'} · Page ${page} of ${pages}` : 'No matching jobs';
     list.replaceChildren();
     if (!items.length) {
@@ -340,6 +475,12 @@
       go('Next', page + 1).disabled = page === pages;
     }
   }
+  function refreshTime() {
+    if (!root.isConnected || !jobs) return;
+    const draft = input.value;
+    render('replaceState');
+    if (cached) input.value = draft;
+  }
   function restore() {
     if (!jobs) return;
     filters = readFilters(location.href, options);
@@ -350,12 +491,37 @@
     if (jobs) update({ q: input.value.trim() }, true);
   };
   window.addEventListener('popstate', restore);
+  if (cached) {
+    // Background tabs can suspend timers past publication and freshness deadlines.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshTime();
+    });
+  }
   async function load() {
     clearTimeout(placementTimer);
     jobs = null;
     for (const node of [fields, chips, nav, list]) node.replaceChildren();
     status.textContent = 'Loading jobs…';
     find('details').hidden = input.disabled = find('form button').disabled = true;
+    if (cached) {
+      const token = ++generation;
+      warning.hidden = true;
+      snapshot = null;
+      try {
+        const manifest = await request('manifest');
+        let source;
+        try {
+          source = await inventory(manifest);
+          source.previous = manifest.previous;
+        } catch {
+          source = await inventory(manifest?.previous);
+        }
+        if (token === generation) install(source);
+      } catch {
+        if (token === generation) unavailable();
+      }
+      return;
+    }
     try {
       // Consume the bootstrap request once. Refresh, retry and standalone previews fetch anew.
       const initial = root.ptcFeed;

@@ -1,0 +1,145 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+
+const origin = 'https://www.ptcompactstates.com';
+const api = 'https://ptbackend-topaz.vercel.app/api/search-';
+const now = Date.UTC(2026, 11, 19);
+const id = n => String(n).repeat(64);
+const job = (title, extra) => ({ title, links: { self: `${origin}/jobs/${title}` },
+  categories: [{ name: 'Travel' }], ...extra });
+const manifest = { version: 1, count: 2, inventory: [id(1)], keywords: [id(2), id(3)], validatedAt: now, previous: null };
+const previous = { ...manifest, count: 1, inventory: [id(4)], keywords: [id(5)] };
+
+test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
+  const { chromium } = require('playwright-core');
+  const browser = await chromium.launch({ executablePath: process.env.PTC_BROWSER });
+  t.after(() => browser.close());
+
+  async function open(t, data = manifest, overrides = {}, query = '', cache = '1') {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    page.setDefaultTimeout(4000);
+    await page.clock.install({ time: now - 1000 });
+    await page.clock.pauseAt(now);
+    const calls = [];
+    const chunks = { 1: [job('First'), job('Second')], 2: ['Mixed  Case'], 3: ['Other'],
+      4: [job('Previous')], 5: ['Other'], ...overrides };
+    await page.route('**/*', route => {
+      const url = route.request().url();
+      if (route.request().isNavigationRequest()) return route.fulfill({ contentType: 'text/html; charset=utf-8',
+        body: `<div data-ptc-job-search data-cache="${cache}"></div><script src="/jobboardly-job-search-loader.js"></script>` });
+      if (url.endsWith('.js')) return route.fulfill({ path: path.join(__dirname, '..', path.basename(url)), contentType: 'text/javascript' });
+      if (url.endsWith('.css')) return route.fulfill({ body: '', contentType: 'text/css' });
+      if (url === `${origin}/jobs.json`) {
+        calls.push('feed');
+        return route.fulfill({ json: [job('Live')] });
+      }
+      if (url === `${api}manifest`) {
+        calls.push('manifest');
+        return route.fulfill({ json: data });
+      }
+      const key = new URL(url).searchParams.get('id')?.[0];
+      if (url !== `${api}index?id=${id(key)}`) return route.abort();
+      calls.push(key);
+      return typeof chunks[key] === 'function' ? chunks[key](route) : route.fulfill({ json: chunks[key] });
+    });
+    await page.goto(`${origin}/custom-job-search${query}`);
+    const search = async q => {
+      await page.locator('input[type=search]').fill(q);
+      await page.locator('input[type=search]').press('Enter');
+    };
+    return { page, calls, search };
+  }
+
+  await t.test('only literal 1 opts in', async t => {
+    const { page, calls } = await open(t, manifest, {}, '', 'true');
+    await page.getByText('Live', { exact: true }).waitFor();
+    assert.deepEqual(calls, ['feed']);
+  });
+
+  await t.test('lazy ordered descriptions retain spacing, field boundaries and counts', async t => {
+    const { page, calls, search } = await open(t);
+    await page.getByText('First', { exact: true }).waitFor();
+    assert.deepEqual(calls, ['manifest', '1']);
+    await search('TRAVEL mixed  case');
+    await page.getByText('Travel (1)', { exact: true }).waitFor();
+    assert.deepEqual(await page.locator('h3').allTextContents(), ['First']);
+    await search('mixed case');
+    await page.getByText('No matching jobs').waitFor();
+    await search('other');
+    assert.deepEqual(await page.locator('h3').allTextContents(), ['Second']);
+    assert.deepEqual(calls.sort(), ['1', '2', '3', 'manifest']);
+  });
+
+  await t.test('publication, expiration, promotion cutoff and hard cutoff without interaction', async t => {
+    const { page } = await open(t, manifest, { 1: [job('Soon', { published_at: new Date(now + 1000) }),
+      job('Paid', { sticky: true, highlighted: true, expires_at: new Date(now + 31 * 60000) })] });
+    await page.locator('.ptc-placement').waitFor();
+    const titles = () => page.locator('h3').allTextContents();
+    assert.deepEqual(await titles(), ['Paid']);
+    await page.clock.fastForward(1000);
+    assert.deepEqual(await titles(), ['Paid', 'Soon']);
+    await page.clock.fastForward(30 * 60000 - 1000);
+    assert.deepEqual(await titles(), ['Soon', 'Paid']);
+    assert.equal(await page.locator('.ptc-placement,.ptc-highlighted').count(), 0);
+    assert.ok(await page.getByText(/out of date/).isVisible());
+    await page.clock.fastForward(60000);
+    assert.deepEqual(await titles(), ['Soon']);
+    await page.clock.fastForward(29 * 60000);
+    assert.deepEqual(await titles(), []);
+    assert.ok(await page.locator('.ptc-native').isVisible());
+    assert.ok(await page.locator('form button').isDisabled());
+  });
+
+  for (const [name, overrides] of [['inventory', { 1: [] }], ['keywords', { 2: [42] }]]) {
+    await t.test(`bad ${name} switches entire snapshot on deep link`, async t => {
+      const { page, calls } = await open(t, { ...manifest, previous }, overrides, '?q=other');
+      await page.getByText('Previous', { exact: true }).waitFor();
+      assert.deepEqual(await page.locator('h3').allTextContents(), ['Previous']);
+      assert.ok(!calls.includes('feed'));
+    });
+  }
+
+  await t.test('invalid chunk IDs fail closed before fetching', async t => {
+    const { page, calls } = await open(t, { ...manifest, keywords: ['A'.repeat(64)] });
+    await page.getByText('Retry').waitFor();
+    assert.deepEqual(calls, ['manifest']);
+  });
+
+  await t.test('late keyword response cannot revive an expired snapshot', async t => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const { page } = await open(t, { ...manifest, validatedAt: now - 3599000 }, { 2: async route => {
+      await gate;
+      await route.fulfill({ json: ['First'] });
+    } }, '?q=other');
+    await page.getByText('Searching jobs…').waitFor();
+    await page.clock.fastForward(1000);
+    await page.getByText('Retry').waitFor();
+    const finished = page.waitForResponse(`${api}index?id=${id(2)}`);
+    release();
+    await (await finished).finished();
+    assert.equal(await page.locator('article').count(), 0);
+    assert.ok(await page.getByText('Retry').isVisible());
+  });
+
+  await t.test('back during keyword load restores inventory; forward reuses download', async t => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const { page, calls, search } = await open(t, manifest, { 2: async route => {
+      await gate;
+      await route.fulfill({ json: ['First'] });
+    } });
+    await page.locator('h3').first().waitFor();
+    await search('other');
+    assert.equal(await page.locator('h2').textContent(), 'Searching jobs…');
+    await page.goBack();
+    await page.getByText('First', { exact: true }).waitFor();
+    release();
+    await page.goForward();
+    await page.getByText('Travel (1)', { exact: true }).waitFor();
+    assert.deepEqual(await page.locator('h3').allTextContents(), ['Second']);
+    assert.equal(calls.filter(key => key === '2').length, 1);
+  });
+});

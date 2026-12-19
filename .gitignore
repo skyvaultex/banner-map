@@ -1,1 +1,3 @@
 /dist/
+# Separate local checkout of the private Vercel backend.
+/ptbackend/
