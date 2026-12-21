@@ -16,7 +16,7 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
   const browser = await chromium.launch({ executablePath: process.env.PTC_BROWSER });
   t.after(() => browser.close());
 
-  async function open(t, data = manifest, overrides = {}, query = '', cache = '1') {
+  async function open(t, data = manifest, overrides = {}, query = '', cache = '1', directDefault = false) {
     const page = await browser.newPage();
     t.after(() => page.close());
     page.setDefaultTimeout(4000);
@@ -29,6 +29,10 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
       const url = route.request().url();
       if (route.request().isNavigationRequest()) return route.fulfill({ contentType: 'text/html; charset=utf-8',
         body: `<div data-ptc-job-search data-cache="${cache}"></div><script src="/jobboardly-job-search-loader.js"></script>` });
+      if (directDefault && url.endsWith('/jobboardly-job-search-loader.js')) {
+        const loader = require('node:fs').readFileSync(path.join(__dirname, '..', path.basename(url)), 'utf8');
+        return route.fulfill({ contentType: 'text/javascript', body: loader.replace('const USE_CACHE = true;', 'const USE_CACHE = false;') });
+      }
       if (url.endsWith('.js')) return route.fulfill({ path: path.join(__dirname, '..', path.basename(url)), contentType: 'text/javascript' });
       if (url.endsWith('.css')) return route.fulfill({ body: '', contentType: 'text/css' });
       if (url === `${origin}/jobs.json`) {
@@ -52,8 +56,8 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
     return { page, calls, search };
   }
 
-  await t.test('only literal 1 opts in', async t => {
-    const { page, calls } = await open(t, manifest, {}, '', 'true');
+  await t.test('only literal 1 opts in with the direct rollback loader', async t => {
+    const { page, calls } = await open(t, manifest, {}, '', 'true', true);
     await page.getByText('Live', { exact: true }).waitFor();
     assert.deepEqual(calls, ['feed']);
   });

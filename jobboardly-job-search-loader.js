@@ -4,7 +4,7 @@
   if (!mount || mount.dataset.loading || mount.dataset.ready) return;
   const base = document.currentScript.src;
   mount.dataset.loading = 'true';
-  const USE_CACHE = false;
+  const USE_CACHE = true;
   if (USE_CACHE) mount.dataset.cache = '1';
   if (mount.dataset.cache !== '1') {
     // Attach a rejection handler immediately: the network may fail before the UI loads.

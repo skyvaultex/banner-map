@@ -28,7 +28,7 @@ test('preproduction search loader', { skip: !process.env.PTC_BROWSER }, async t 
   const { chromium } = require('playwright-core');
   const browser = await chromium.launch({ executablePath: process.env.PTC_BROWSER });
   t.after(() => browser.close());
-  assert.match(loader, /const USE_CACHE = false;/);
+  assert.match(loader, /const USE_CACHE = true;/);
 
   async function open(t, { cached = true, query = '', artifacts = {} } = {}) {
     const page = await browser.newPage();
@@ -44,7 +44,7 @@ test('preproduction search loader', { skip: !process.env.PTC_BROWSER }, async t 
       if (route.request().isNavigationRequest()) return route.fulfill({ contentType: 'text/html; charset=utf-8',
         body: `<div data-ptc-job-search></div><script src="/${loaderName}"></script>` });
       if (url === `${origin}/${loaderName}`) return route.fulfill({ contentType: 'text/javascript',
-        body: cached ? loader.replace('const USE_CACHE = false;', 'const USE_CACHE = true;') : loader });
+        body: cached ? loader : loader.replace('const USE_CACHE = true;', 'const USE_CACHE = false;') });
       if (url === `${origin}/job-search.js` || url === `${origin}/job-search.css`) {
         return route.fulfill({ path: path.join(__dirname, '..', path.basename(url)) });
       }

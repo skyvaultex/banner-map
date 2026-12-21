@@ -163,12 +163,16 @@ test('URL round trip with multiple selections', () => {
 test('preserve other params and hash when clearing', () => assert.equal(writeFilters(`${base}?q=a&ref=ad&page=4#top`, readFilters(base, options)), `${base}?ref=ad#top`));
 test('ignore invalid options', () => assert.deepEqual(readFilters(`${base}?state=ZZ&profession=bad&compact=no&page=oops`, options), readFilters(base, options)));
 
-function buildSearch(t) {
+function buildSearch(t, direct = false) {
   const fs = require('node:fs');
   const path = require('node:path');
   const out = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ptc-search-'));
   t.after(() => fs.rmSync(out, { recursive: true, force: true }));
   require('node:child_process').execFileSync(process.execPath, [path.resolve(__dirname, '../scripts/build-search.mjs'), out]);
+  if (direct) {
+    const file = path.join(out, 'jobboardly-job-search-loader.js');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('const USE_CACHE = true;', 'const USE_CACHE = false;'));
+  }
   return out;
 }
 
@@ -192,7 +196,7 @@ test('warm feed revalidation serves the cached inventory after a wire 304', { sk
   const { chromium } = require('playwright-core');
   const fs = require('node:fs');
   const path = require('node:path');
-  const out = buildSearch(t);
+  const out = buildSearch(t, true);
   const statuses = [];
   const server = require('node:http').createServer((req, res) => {
     if (req.url === '/custom-job-search') {
@@ -237,7 +241,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   const origin = new URL(base).origin;
-  const out = buildSearch(t);
+  const out = buildSearch(t, true);
   const cdn = 'https://banner-map.vercel.app';
   const apex = 'https://ptcompactstates.com';
   let calls = 0, assets = 0;
