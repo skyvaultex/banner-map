@@ -100,18 +100,18 @@ export async function sync(client, { apply = false, jobId } = {}) {
   if (jobId !== undefined && jobs[0]?.id !== jobId) throw new Error('Unexpected job ID');
   const now = Date.now();
   const rows = jobs.filter(job => isActive(job, now)).map(job => plan(job, index));
-  let applied = 0;
+  const verified = [];
   try {
     for (const row of apply ? rows : []) {
       if (!row.additions.length) continue;
       await applyRow(client, row.id, index, (_, current) => isDeepStrictEqual(current, row));
-      applied++;
+      verified.push(row.id);
     }
   } finally {
-    if (applied) void signalSearchRefresh();
+    if (verified.length) void signalSearchRefresh(verified);
   }
   return { mode: apply ? 'apply' : 'management dry-run', requiredCategoryIds, rows,
-    totals: { retrieved: jobs.length, excluded: jobs.length - rows.length, ...summarize(rows), applied } };
+    totals: { retrieved: jobs.length, excluded: jobs.length - rows.length, ...summarize(rows), applied: verified.length } };
 }
 
 export function preview(jobs) {

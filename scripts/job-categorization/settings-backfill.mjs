@@ -52,7 +52,7 @@ export async function migrate(client, snapshot, journal, record, rollback = fals
   if (!equal(audit([], categories).ids, snapshot.ids)) throw new Error('Category catalog changed');
   const attempted = new Set(journal.map(entry => entry.id));
   if (!rollback && journal.some(entry => entry.rollback)) throw new Error('Rollback started. Re-plan before applying.');
-  let updated = 0;
+  const verified = [];
   try {
     for (const { before, planned } of snapshot.missing) {
       if (!before || (rollback && !attempted.has(before.id))) continue;
@@ -72,12 +72,12 @@ export async function migrate(client, snapshot, journal, record, rollback = fals
       for (const result of [saved, await client.job(current.id)]) {
         verifyUpdate(current, result, target, index.ids, rollback);
       }
-      updated++;
+      verified.push(current.id);
     }
   } finally {
-    if (updated) void signalSearchRefresh();
+    if (verified.length) void signalSearchRefresh(verified);
   }
-  return updated;
+  return verified.length;
 }
 
 // Re-read the full published inventory independently of the write responses and journal.
