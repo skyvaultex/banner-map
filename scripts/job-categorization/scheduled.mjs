@@ -66,19 +66,20 @@ export async function execute(client, snapshot, run, metrics) {
     throw new Error('Invalid batch');
   }
   const index = catalog(await client.categories());
-  const initial = metrics.updated;
+  const verified = [];
   try {
     for (const target of targets) {
       await applyRow(client, target.id, index, (fresh, row) =>
         fingerprint(fresh, row) === target.hash && digest(target.original) === digest(fresh.category_ids) &&
         digest(target.planned) === digest(row.category_ids));
+      verified.push(target.id);
       metrics.updated++;
     }
   } catch (error) {
     metrics.failed++;
     throw error;
   } finally {
-    if (metrics.updated > initial) void signalSearchRefresh();
+    if (verified.length) void signalSearchRefresh(verified);
   }
 }
 

@@ -28,6 +28,10 @@ function fixture(t) {
   return { client, post, rows };
 }
 
+function payloads(post) {
+  return post.mock.calls.map(call => JSON.parse(call.arguments[1].body));
+}
+
 test('sync signals once without waiting, never for dry run or no-op', async t => {
   const { client, post } = fixture(t);
   post.mock.mockImplementation(() => new Promise(() => {}));
@@ -39,8 +43,8 @@ test('sync signals once without waiting, never for dry run or no-op', async t =>
   const [url, options] = post.mock.calls[0].arguments;
   assert.equal(url, 'https://ptbackend-topaz.vercel.app/api/search-signal');
   assert.equal(options.method, 'POST');
-  assert.equal(options.body, undefined);
-  assert.deepEqual(options.headers, { Authorization: 'Bearer fixture' });
+  assert.deepEqual(payloads(post), [{ version: 1, jobIds: [1, 2] }]);
+  assert.deepEqual(options.headers, { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' });
   assert.equal(options.redirect, 'error');
   assert.ok(options.signal instanceof AbortSignal);
 });
@@ -53,7 +57,7 @@ for (const fail of [1, 2]) test(`scheduled readback failure on row ${fail}`, asy
   await assert.rejects(execute(client, { ...batch, run: 'test' }, 'test', batch.metrics), /Unverified/);
   assert.equal(batch.metrics.failed, 1);
   assert.equal(batch.metrics.updated, fail - 1);
-  assert.equal(post.mock.callCount(), fail - 1);
+  assert.deepEqual(payloads(post), fail === 1 ? [] : [{ version: 1, jobIds: [1] }]);
 });
 
 test('backfill and partially failed rollback both signal verified changes', async t => {
@@ -65,20 +69,59 @@ test('backfill and partially failed rollback both signal verified changes', asyn
   assert.equal(post.mock.callCount(), 1);
   rows[1] = { ...rows[1], title: 'changed' };
   await assert.rejects(migrate(client, snapshot, journal, record, true), /Changed/);
-  assert.equal(post.mock.callCount(), 2);
+  assert.deepEqual(payloads(post), [{ version: 1, jobIds: [1, 2] }, { version: 1, jobIds: [1] }]);
+});
+
+for (const mode of ['sync', 'apply', 'rollback']) test(`${mode} excludes failed readback`, async t => {
+  const { client, rows, post } = fixture(t);
+  const snapshot = audit(rows, categories);
+  const journal = [];
+  const record = entry => journal.push(entry);
+  if (mode === 'rollback') {
+    await migrate(client, snapshot, journal, record);
+    post.mock.resetCalls();
+  }
+  const stale = rows[1];
+  client.job = async id => id === 2 ? stale : rows[0];
+  await assert.rejects(mode === 'sync' ? sync(client, { apply: true }) :
+    migrate(client, snapshot, journal, record, mode === 'rollback'), /Unverified/);
+  assert.deepEqual(payloads(post), [{ version: 1, jobIds: [1] }]);
+});
+
+test('filters and deduplicates across batches, continuing after a failed request', async t => {
+  const { post } = fixture(t);
+  const warn = t.mock.method(console, 'warn', () => {});
+  const invalid = [0, -1, 1.5, '3', null, true, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1];
+  await signalSearchRefresh([]);
+  await signalSearchRefresh(invalid);
+  assert.equal(post.mock.callCount(), 0);
+  post.mock.mockImplementationOnce(() => { throw Error('fixture'); });
+  const ids = Array.from({ length: 200 }, (_, i) => i + 1);
+  await signalSearchRefresh([...invalid, ...ids, 1, Number.MAX_SAFE_INTEGER, 200]);
+  assert.deepEqual(payloads(post), [ids.slice(0, 100), ids.slice(100), [Number.MAX_SAFE_INTEGER]]
+    .map(jobIds => ({ version: 1, jobIds })));
+  assert.equal(warn.mock.callCount(), 1);
+});
+
+test('legacy signal remains bodyless', async t => {
+  const { post } = fixture(t);
+  await signalSearchRefresh();
+  const options = post.mock.calls[0].arguments[1];
+  assert.equal(options.body, undefined);
+  assert.deepEqual(options.headers, { Authorization: 'Bearer fixture' });
 });
 
 test('optional secret and sanitized best-effort errors', async t => {
   const { post } = fixture(t);
   const warn = t.mock.method(console, 'warn', () => {});
   delete process.env.SEARCH_SIGNAL_SECRET;
-  await signalSearchRefresh();
+  await signalSearchRefresh([1]);
   assert.equal(post.mock.callCount(), 0);
   process.env.SEARCH_SIGNAL_SECRET = 'fixture';
   post.mock.mockImplementation(async () => new Response('fixture', { status: 503 }));
-  await signalSearchRefresh();
+  await signalSearchRefresh([1]);
   post.mock.mockImplementation(async () => { throw Error('fixture'); });
-  await signalSearchRefresh();
+  await signalSearchRefresh([1]);
   assert.equal(warn.mock.callCount(), 2);
   for (const call of warn.mock.calls) assert.doesNotMatch(call.arguments.join(' '), /fixture/);
 });
