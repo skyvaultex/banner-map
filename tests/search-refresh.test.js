@@ -125,3 +125,17 @@ test('optional secret and sanitized best-effort errors', async t => {
   assert.equal(warn.mock.callCount(), 2);
   for (const call of warn.mock.calls) assert.doesNotMatch(call.arguments.join(' '), /fixture/);
 });
+
+test('verified imported work additions reach the existing refresh signal once and keep manual IDs',async t=>{
+  const { client, rows, post }=fixture(t);
+  for (const [i, job] of rows.entries()) {
+    job.title='PT';
+    job.imported=true;
+    job.plain_description=i?'Job Type: Permanent':'Employment Type: Temp to Permanent';
+  }
+  const batch=await prepare(client,3);
+  await execute(client,{...batch,run:'work-types'},'work-types',batch.metrics);
+  assert.deepEqual(rows.map(r=>r.category_ids),[[10,14],[10,13]]);
+  assert.deepEqual(payloads(post),[{version:1,jobIds:[1,2]}]);
+  assert.equal((await prepare(client,3)).targets.length,0);
+});

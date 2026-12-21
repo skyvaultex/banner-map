@@ -199,3 +199,55 @@ test('independent GET detects removed field and stops before next job', async ()
   await assert.rejects(sync(api, { apply: true }), /company/);
   assert.equal(writes, 1);
 });
+
+for (const [label, expected] of [
+  ['Employment Type: Temporary-to-Permanent', 'Temp to Perm'],
+  ['Job Type: Temp to PermSchedule: Full time', 'Temp to Perm'],
+  ['Job Type: Contract-to-Permanent', 'Temp to Perm'],
+  ['Job Type: Temp to Perm. Hiring a permanent PT.', 'Temp to Perm'],
+  ['Position Type = Permanent. Hiring a temp-to-perm PT.', 'Permanent'],
+  ['Job Type: Travel. Hiring a permanent PT.', 'Travel'],
+  ['Job Type: Permanent. Job Type: Temp to Perm.', null],
+  ['Employment Type: Permanent or Temp to Perm', null],
+  ['Job Type: Temp to Perm / Permanent', null],
+  ['Employment Type: Temporary. Hiring a permanent PT.', null],
+  ['Job Type: Full-time. Permanent address required.', null],
+  ['Employment Type: Contract', null]
+]) test(`imported employment evidence: ${label}`, () => {
+  const { evidence } = classify({ imported: true, title: 'PT', plain_description: label });
+  assert.deepEqual(evidence.map(e => [e.category, e.source]), expected ? [[expected, 'employment label']] : []);
+});
+
+test('work types never overwrite manual assignments or infer permanence from an arrangement', () => {
+  for (const arrangement of ['fulltime', 'parttime', 'temporary', 'contract']) {
+    assert.deepEqual(classify({ title: 'PT', arrangement }).evidence, []);
+  }
+  for (const title of ['PT - Temp / Permanent', 'PT - Permanent license required']) {
+    assert.deepEqual(classify({ title }).evidence, []);
+  }
+  const [row] = preview([{ title: 'PT', categories: [{name:'Permanent'}, {name:'Manual'}],
+    description: { plain: 'Job Type: Temp-to-Perm' } }]).rows;
+  assert.deepEqual(row.existing, ['Permanent', 'Manual']);
+  assert.deepEqual(row.additions, []);
+  assert.ok(row.review.includes('Existing work category conflicts with Temp to Perm'));
+});
+
+test('aggregator frequency is a source-filtered GET-only count, excluding inactive jobs and private fields', async () => {
+  const { aggregatorFrequency } = await import('../scripts/job-categorization/work-frequency.mjs');
+  const jobs = ['Temp-to-Perm', 'Permanent', 'Permanent'].map((type, i) => ({ ...job, id: i+1,
+    title:'PT', imported:true, plain_description:'Employment Type: '+type, arrangement:'fulltime',
+    categories:i===1?['Permanent']:[], category_ids:i===1?[20]:[], expires_at:i===2?'2020-01-01':null }));
+  const report = await aggregatorFrequency({key:'fixture',sleep:async()=>{},request:async(url,options)=>{
+    assert.equal(options.method,'GET');
+    if(url.endsWith('/categories'))return Response.json({categories:[{id:20,name:'Permanent'},{id:21,name:'Temp to Perm'}]});
+    assert.equal(new URL(url).searchParams.get('source'),'aggregator');
+    return Response.json({jobs,meta:{current_page:1,total_count:3,total_pages:1}});
+  }});
+  assert.equal(report.active,2);
+  assert.equal(report.categories.Permanent.assignedPercent,50);
+  assert.equal(report.categories.Permanent.proposed,0);
+  assert.equal(report.categories['Temp to Perm'].proposed,1);
+  assert.equal(report.categories['Temp to Perm'].matchPercent,50);
+  assert.deepEqual(report.categories['Temp to Perm'].evidence,{'employment label':1});
+  assert.doesNotMatch(JSON.stringify(report),/fixture|Employment Type:|plain_description|category_ids/);
+});

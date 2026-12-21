@@ -2,9 +2,11 @@
 const types = new Map([
   ['Travel', /\btravel(?:ing|ling|er)?\b/gi],
   ['Per Diem', /\b(?:prn|p\.r\.n|per diem)\b/gi],
-  ['Temp to Perm', /\b(?:temp(?:orary)? to perm(?:anent)?|contract to hire|temp to hire)\b/gi],
+  ['Temp to Perm', /\b(?:temp(?:orary)?|contract) to (?:perm(?:anent)?|hire)\b/gi],
   ['Permanent', /\bpermanent\b/gi]
 ]);
+const employmentLabel = /\b(?:employment|job|position) type\s*[:=]/i;
+const targetWork = name => name === 'Temp to Perm' || name === 'Permanent';
 const settings = new Map([
   ['Skilled Nursing', /\b(?:snf|skilled nursing(?: facility)?)\b/gi],
   ['Acute Care', /\bacute care\b/gi],
@@ -39,20 +41,24 @@ function evidenceFor(name, pattern, text, source) {
   for (const match of text.matchAll(pattern)) {
     const before = text.slice(0, match.index).trimEnd();
     const after = text.slice(match.index + match[0].length).trimStart();
+    if (source === 'employment label' && !/\b(?:employment|job|position) type\s*[:=]$/i.test(before)) continue;
     const left = before.slice(-65).split(/[.!?;]/).at(-1);
     const right = after.slice(0, 65);
     if (/\b(?:not|no|non|without|excluding|post|sub|former|previous|prior|experience|benefits?|reimbursement|willingness to|ability to)\b/i.test(left) ||
         /^(?:experience|preferred|required|benefits?|reimbursement|stipend|expenses|insurance|allowance|bonus|options?|as needed|alternative|available|opportunities|nursing agency|agency|network)\b/i.test(right)) continue;
     if (name === 'Acute Care' && /\blong term$/i.test(before)) continue;
-    if (name === 'Travel' && !role.test(after) && !/^(?:position|contract|therapy|assignment|job|outpatient|home health|acute care|snf)\b/i.test(after) &&
+    if (name === 'Travel' && source !== 'employment label' && !role.test(after) && !/^(?:position|contract|therapy|assignment|job|outpatient|home health|acute care|snf)\b/i.test(after) &&
         !(source === 'title' && !after && /\b(?:therapist|assistant|pta?)$/i.test(before)) && !/(?:job type|employment type):$/i.test(before)) continue;
-    if (name === 'Permanent' && /(?:temp(?:orary)? to|temporary and|potential for)$/i.test(before)) continue;
+    if (name === 'Permanent' && (/(?:\b(?:temp(?:orary)?|contract) (?:to|and|or)|potential for|convert to|conversion to)$/i.test(before) ||
+        /^(?:residen(?:ce|cy|t)|address|home|license|licensure|relocation|placement agency)\b/i.test(after))) continue;
+    if (targetWork(name) && (/^(?:or\b|(?:and|[\/&,])\s*(?:temp(?:orary)?|contract|permanent|travel|per diem|prn)\b)/i.test(after) ||
+        /\b(?:temp(?:orary)?|contract|permanent|perm)\s*[\/&,]$/i.test(before))) continue;
     if (name === 'Per Diem' && /(?:network\s*\(|\bat|company\/brand:|clinic address:|also|optional|occasionally)$/i.test(before)) continue;
     if (name === 'Travel' && (/\b(?:local|some|occasional|must|may|willing to)$/i.test(before) || /^(?:\/|to |between |within |up to |\d|is |and |& |nursing)/i.test(after))) continue;
     if (name === 'Rehab' && /^rehabilitation hospital$/i.test(match[0]) && !context.test(before)) continue;
     if (name === 'Rehab' && /^rehab$/i.test(match[0]) && (source !== 'title' || !role.test(after) && !/(?:therapist|pta?)$/i.test(before))) continue;
-    if (source === 'description') {
-      const explicit = context.test(before) || /(?:therapist(?: assistant)?|pta?|pt[a]?\))\s*[:|(/]*$/i.test(before);
+    if (source === 'description' || source === 'employment label') {
+      const explicit = source === 'employment label' || context.test(before) || /(?:therapist(?: assistant)?|pta?|pt[a]?\))\s*[:|(/]*$/i.test(before);
       if (types.has(name)) {
         if (/\b(?:or|options?|alternatively|available|also)\b/i.test(left)) continue;
         if (name === 'Per Diem' && /\b(?:full time|part time)\b/i.test(left) && !/seeking a$/i.test(left)) continue;
@@ -84,6 +90,19 @@ export function classify(job) {
   for (const [group, rules] of [['work', types], ['setting', settings]]) {
     const find = (text, source) => [...rules].map(([name, pattern]) => evidenceFor(name, pattern, text, source)).filter(Boolean);
     const hits = find(title, 'title');
+    if (group === 'work' && employmentLabel.test(description)) {
+      // Imported field labels can be flattened against the next HTML label.
+      const labeledText = description.replace(/(perm(?:anent)?|hire)(?=(?:Schedule|Shift|Location|Setting|Contract Length):)/gi, '$1 ');
+      const labels = find(labeledText, 'employment label');
+      if (labels.length && (labels.some(h => targetWork(h.category)) || hits.some(h => targetWork(h.category)) ||
+          (!hits.length && find(description, 'description').some(h => targetWork(h.category))))) {
+        if (labels.length !== 1 || hits.some(h => h.category !== labels[0].category)) {
+          review.push('work: conflicting title or employment labels');
+          continue;
+        }
+        hits.splice(0, hits.length, ...labels);
+      }
+    }
     // HTML imports sometimes join a field value directly to the next label.
     if (group === 'setting') description = description
       .replace(/(snf|outpatient|home health|acute care|inpatient)(?=Contract Length:)/gi, '$1 ')
@@ -100,6 +119,11 @@ export function classify(job) {
         review.push('work: PRN description conflicts with full-time listing');
         continue;
       }
+    }
+    if (group === 'work' && hits.some(h => h.category === 'Permanent') &&
+        (['temporary', 'contract'].includes(job.arrangement) || /\b(?:employment|job|position) type\s*[:=]\s*(?:temp(?:orary)?|contract)\b/i.test(description))) {
+      review.push('work: temporary or contract employment conflicts with Permanent');
+      continue;
     }
     if (!hits.length && group === 'setting' && !existing.some(name => practiceSettings.includes(name))) {
       for (const [name, pattern] of titleSettings) {
