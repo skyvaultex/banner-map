@@ -70,3 +70,45 @@ test('global module survives repeat imports and Turbo navigation', { skip: !proc
   assert.equal(await dropdowns.count(), 2);
   assert.deepEqual(errors, []);
 });
+
+test('every banner shape and callout keeps its state search and job tooltip', () => {
+  for (const file of ['index.html', 'herobanner.html', 'herobanner-embed.html', 'pt-compact-map.svg']) {
+    const html = readFileSync(file, 'utf8');
+    const links = [...html.matchAll(/<a ([^>]*data-state="([A-Z]{2})"[^>]*)>\s*<title>([^<]+)<\/title>/g)];
+    assert.equal(links.length, 60, file);
+    assert.equal(new Set(links.map(m => m[2])).size, 51, file);
+    for (const [, attrs, state, title] of links) {
+      assert.ok(attrs.includes(`href="https://www.ptcompactstates.com/custom-job-search?state=${state}"`), file);
+      assert.ok(attrs.includes('target="_top"'));
+      assert.match(title, / PT and PTA jobs$/);
+    }
+  }
+});
+
+test('late board styles realign state deep links below the header', { skip: !process.env.PTC_BROWSER }, async t => {
+  const { chromium } = require('playwright-core');
+  const browser = await chromium.launch({ executablePath: process.env.PTC_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.route('**/*', route => {
+    if (route.request().resourceType() === 'document') return route.fulfill({
+      contentType: 'text/html',
+      body: '<article class="pcs-state-page"><div></div><section id="tx-cost" style="height:1500px">Cost</section></article>'
+    });
+    if (route.request().url().endsWith('/global.css')) return route.fulfill({
+      contentType: 'text/css', body: 'div{height:1200px} section{scroll-margin-top:6rem}'
+    });
+    return route.abort();
+  });
+  await page.goto('https://www.ptcompactstates.com/s/texas-pt-compact#tx-cost');
+  await page.addScriptTag({ content: source });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.id = 'ptcs-global-stylesheet';
+    link.href = '/global.css';
+    document.head.append(link);
+    resolve();
+  }))));
+  await page.waitForFunction(() => document.querySelector('#tx-cost').getBoundingClientRect().top === 96, null, { timeout: 3000 });
+});

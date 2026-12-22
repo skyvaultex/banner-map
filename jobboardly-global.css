@@ -1,0 +1,15 @@
+/* Keep the board's navy question text and override late-loaded guide styles. */
+.pcs-state-page .faq-container details,
+.pcs-compact-guide .cg-faq details {
+  background: var(--gold-soft, #fff8e6) !important;
+  border-left-color: var(--pcs-gold, #f0c14b) !important;
+}
+
+.pcs-state-page .faq-container summary::marker,
+.pcs-compact-guide .cg-faq summary::marker {
+  color: var(--pcs-gold, #eab828);
+}
+
+#section-78087 .ptc-tb-faq {
+  background: #fff8e6;
+}

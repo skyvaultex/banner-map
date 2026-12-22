@@ -1282,6 +1282,17 @@
 
       const stateMap = map.querySelector('.us-map');
       const status = map.querySelector('.map-status');
+      // SVG link titles aren't consistently displayed by embedded browsers.
+      const caption = map.querySelector('.map-caption');
+      const prompt = caption.textContent;
+      stateMap.querySelectorAll('a[data-state]').forEach(link => {
+        const show = () => { caption.textContent = link.querySelector('title').textContent; };
+        const reset = () => { caption.textContent = prompt; };
+        link.addEventListener('mouseenter', show);
+        link.addEventListener('focus', show);
+        link.addEventListener('mouseleave', reset);
+        link.addEventListener('blur', reset);
+      });
       let statusTimer;
       const clearStatus = () => {
         clearTimeout(statusTimer);

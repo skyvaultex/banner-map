@@ -215,6 +215,42 @@
     }
   });
 
+  const styles = document.createElement('link');
+  styles.rel = 'stylesheet';
+  styles.href = bannerOrigin + '/jobboardly-global.css';
+  styles.dataset.turboPermanent = '';
+  styles.id = 'ptc-board-styles';
+  document.head.append(styles);
+
+  // Native fragment navigation can precede the board stylesheet and web fonts.
+  // Reuse the target's scroll-margin, but never pull a reader back after input.
+  let fragment;
+  function alignFragment() {
+    const target = fragment;
+    if (!target) return;
+    requestAnimationFrame(async () => {
+      await document.fonts.ready;
+      if (fragment === target && target.isConnected && target.matches(':target')) {
+        target.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+    });
+  }
+  function trackFragment() {
+    fragment = document.querySelector('.pcs-state-page :target');
+    alignFragment();
+  }
+  for (const event of ['pointerdown', 'wheel', 'keydown', 'touchstart']) {
+    window.addEventListener(event, () => { fragment = null; }, { passive: true });
+  }
+  document.addEventListener('load', event => {
+    if (event.target.id === 'ptcs-global-stylesheet') alignFragment();
+  }, true);
+  window.addEventListener('load', alignFragment);
+  window.addEventListener('hashchange', trackFragment);
+  document.addEventListener('turbo:load', trackFragment);
+  document.addEventListener('DOMContentLoaded', trackFragment, { once: true });
+  trackFragment();
+
   const turboEvents = ['turbo:load', 'turbo:render', 'turbo:frame-load'];
   turboEvents.forEach((eventName) => document.addEventListener(eventName, scheduleRefresh));
   document.addEventListener('DOMContentLoaded', scheduleRefresh, { once: true });
