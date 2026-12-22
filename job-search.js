@@ -13,7 +13,7 @@
   const work = ['Travel', 'Per Diem', 'Part Time', 'Temp to Perm', 'Permanent'];
   const setting = ['Skilled Nursing', 'Acute Care', 'Home Health', 'Outpatient', 'Rehab',
     'Inpatient', 'Senior Living', 'School-Based', 'Other'];
-  const aliases = new Map([...work, ...setting, 'PT', 'PTA'].map(name => [lower(name).replace(/-/g, ' '), name]));
+  const aliases = new Map([...work, ...setting, ...benefit, 'PT', 'PTA'].map(name => [lower(name).replace(/-/g, ' '), name]));
   for (const [name, code] of [['Physical Therapist', 'PT'], ['Physical Therapist Assistant', 'PTA']]) {
     aliases.set(lower(name), code);
     aliases.set(lower(`${name} (${code})`), code);
@@ -74,9 +74,10 @@
   // The build inlines the same classifier for direct feeds and pre-upgrade snapshots.
   const classifyBenefits = typeof document === 'undefined'
     ? require('./scripts/job-categorization/benefits.cjs') : /* inline-benefits */ null;
-  function benefitsOf(row) {
-    if (Array.isArray(row.benefits)) return benefit.filter(name => row.benefits.includes(name));
-    return classifyBenefits ? classifyBenefits(row).map(hit => hit.category) : [];
+  function benefitsOf(row, categories) {
+    const detected = Array.isArray(row.benefits) ? row.benefits :
+      classifyBenefits ? classifyBenefits(row).map(hit => hit.category) : [];
+    return benefit.filter(name => categories.includes(name) || detected.includes(name));
   }
 
   function normalize(row) {
@@ -86,7 +87,7 @@
     const company = text(row.company?.name);
     const location = text(row.company?.location);
     const categories = (Array.isArray(row.categories) ? row.categories : []).map(item => {
-      const name = text(item?.name);
+      const name = text(typeof item === 'string' ? item : item?.name);
       return aliases.get(lower(name).replace(/-/g, ' ')) || name;
     }).filter(Boolean);
     const keywords = searchText({ title, company, location, categories }, row.description?.plain);
@@ -94,7 +95,7 @@
     const published = new Date(text(row.published_at));
     const posted = Number.isNaN(published.getTime()) ? '' : postedFormat.format(published);
     const expires = row.expires_at == null ? Infinity : Date.parse(text(row.expires_at));
-    return { title, url, company, location, state: stateOf(location), categories, keywords, benefits: benefitsOf(row),
+    return { title, url, company, location, state: stateOf(location), categories, keywords, benefits: benefitsOf(row, categories),
       partTime: row.arrangement === 'parttime',
       expires, pinned: row.sticky === true, highlighted: row.highlighted === true,
       logo: logo.startsWith('https://cdn.jobboardly.com/') ? logo : '',
@@ -111,6 +112,7 @@
   function optionsFor(jobs) {
     const profession = new Set(['PT', 'PTA']);
     for (const job of jobs) for (const name of job.categories) {
+      if (benefit.includes(name)) continue;
       if (/\b(therapist|therapist assistant|pathologist|audiologist|nurse|physician|technician|trainer|psychologist|dietitian|chiropractor)( \([a-z]+\))?$|^(OT|OTA|COTA|SLP|RN)$/i.test(name)) profession.add(name);
     }
     return { profession: [...profession], work, setting, benefit };
@@ -286,7 +288,7 @@
     if (descriptions.some(value => typeof value !== 'string')) throw new Error('Invalid keywords');
     source.jobs.forEach((job, i) => {
       job.keywords = searchText(job, descriptions[i]);
-      if (legacyRows) job.benefits = benefitsOf({ ...legacyRows[i], description: { plain: descriptions[i] } });
+      if (legacyRows) job.benefits = benefitsOf({ ...legacyRows[i], description: { plain: descriptions[i] } }, job.categories);
     });
     source.ready = true;
     return source;

@@ -63,13 +63,15 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
 
   await t.test('mobile benefit facets use inventory alone, combine and restore from shared URLs', async t => {
     const { page, calls } = await open(t, manifest, { 1: [
-      job('First', { arrangement: 'parttime', benefits: ['Relocation Assistance'] }),
+      job('First', { arrangement: 'parttime', categories: [{ name: 'Relocation Assistance' }, { name: 'Student Loan Forgiveness' }], benefits: ['Relocation Assistance'] }),
       job('Second', { benefits: ['Sign-On Bonuses'] })
     ] }, '?work=Part+Time');
     await page.setViewportSize({ width: 375, height: 800 });
     await page.getByText('First', { exact: true }).waitFor();
     await page.locator('details summary').click();
     await page.getByText('Other Considerations').waitFor();
+    assert.equal(await page.getByLabel('Student Loan Forgiveness (1)').count(), 1);
+    assert.equal(await page.locator('input[value="Relocation Assistance"]').count(), 1);
     await page.getByLabel('Relocation Assistance (1)').check();
     assert.equal(new URL(page.url()).searchParams.get('benefit'), 'Relocation Assistance');
     assert.equal(await page.locator('h3').count(), 1);

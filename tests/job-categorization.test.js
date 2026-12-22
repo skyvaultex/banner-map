@@ -277,8 +277,20 @@ test('explicit benefits and existing manual categories remain independent of add
   assert.deepEqual(job.categories, ['Manual', 'Relocation Assistance']);
 });
 
-test('an explicit denial suppresses a stale benefit tag without deleting it', () => {
+test('native assignments override inference; denials still suppress loose aliases', () => {
   const job = { title: 'PT', categories: ['Sign-On Bonuses'], plain_description: 'No sign-on bonus offered.' };
-  assert.deepEqual(classify(job).benefits, []);
+  assert.deepEqual(classify(job).benefits.map(h => h.source), ['category']);
+  assert.deepEqual(classify({ ...job, categories: ['Signing Bonus'] }).benefits, []);
   assert.deepEqual(job.categories, ['Sign-On Bonuses']);
+});
+
+test('native benefit IDs and description matches never cause category writes', async () => {
+  const { plan, catalog } = await import('../scripts/job-categorization/sync.mjs');
+  const categories = ['Student Loan Forgiveness', 'Relocation Assistance', 'Sign-On Bonuses'];
+  const index = catalog(categories.map((name, i) => ({ id: 19974 + i, name })));
+  const result = plan({ id: 1, title: 'PT', category_ids: [19976, 19975], categories: categories.slice(1).reverse(),
+    plain_description: 'Signing bonus offered. PSLF eligible.' }, index);
+  assert.deepEqual(result.category_ids, [19976, 19975]);
+  assert.deepEqual(result.additions, []);
+  assert.deepEqual(result.benefits.map(hit => hit.category), categories);
 });

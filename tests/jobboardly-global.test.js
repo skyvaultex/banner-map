@@ -112,3 +112,32 @@ test('late board styles realign state deep links below the header', { skip: !pro
   }))));
   await page.waitForFunction(() => document.querySelector('#tx-cost').getBoundingClientRect().top === 96, null, { timeout: 3000 });
 });
+
+test('native benefit links preserve custom filters and leave unrelated native searches alone', { skip: !process.env.PTC_BROWSER }, async t => {
+  const { chromium } = require('playwright-core');
+  const browser = await chromium.launch({ executablePath: process.env.PTC_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const origin = 'https://www.ptcompactstates.com';
+  await page.route('**/*', route => route.request().isNavigationRequest()
+    ? route.fulfill({ contentType: 'text/html', body: '<main></main>' }) : route.abort());
+  await page.goto(origin + '/');
+  await page.addScriptTag({ content: source });
+  const links = ['/jobs?category_id=19974&state=TX#results', '/jobs?category_id%5B%5D=19975&category_id[]=19975&category_id[]=19976',
+    '/jobs?category_id=19896', '/jobs?category_id[]=19976&category_id[]=19896', '/jobs?category_id=19976&location=Boston',
+    'https://example.org/jobs?category_id=19976', '/custom-job-search?benefit=Sign-On+Bonuses'];
+  await page.evaluate(links => links.forEach(href => {
+    const a = document.createElement('a');
+    a.setAttribute('href', href);
+    document.body.append(a);
+  }), links);
+  await page.waitForSelector('a[href*="benefit=Student"]', { state: 'attached', timeout: 3000 });
+  assert.deepEqual(await page.locator('a').evaluateAll(nodes => nodes.map(a => a.getAttribute('href'))), [
+    origin + '/custom-job-search?state=TX&benefit=Student+Loan+Forgiveness#results',
+    origin + '/custom-job-search?benefit=Relocation+Assistance&benefit=Sign-On+Bonuses', ...links.slice(2)]);
+  await page.evaluate(() => {
+    history.pushState({}, '', '/jobs?category_id=19976');
+    document.dispatchEvent(new Event('turbo:load'));
+  });
+  await page.waitForURL(origin + '/custom-job-search?benefit=Sign-On+Bonuses', { timeout: 3000 });
+});

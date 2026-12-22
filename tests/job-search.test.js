@@ -454,3 +454,15 @@ test('part-time and benefit search combine with existing facets without changing
   assert.ok(matches(normalize({ ...row, categories: [{name:'Part-Time'}] }), { work: ['Part Time'] }));
   assert.ok(options.work.includes('Permanent') && options.work.includes('Temp to Perm'));
 });
+
+test('native benefits union with cached detections only under Other Considerations', () => {
+  const categories = [{ name: 'Sign-On Bonuses' }, { name: 'Relocation Assistance' }];
+  const job = normalize({ ...row, categories, benefits: ['Sign-On Bonuses', 'Student Loan Forgiveness', 'Sign-On Bonuses'] });
+  const options = optionsFor([job]);
+  assert.deepEqual(job.benefits, ['Student Loan Forgiveness', 'Relocation Assistance', 'Sign-On Bonuses']);
+  for (const name of job.benefits) {
+    assert.deepEqual(Object.keys(options).filter(key => options[key].includes(name)), ['benefit']);
+    assert.ok(matches(job, { benefit: [name], state: 'TX', setting: ['Other'] }));
+  }
+  assert.deepEqual(normalize({ ...row, categories, description: { plain: 'Sign-on bonus available. PSLF eligible.' } }).benefits, job.benefits);
+});

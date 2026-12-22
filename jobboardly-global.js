@@ -62,6 +62,39 @@
     }
   };
 
+  // Board-specific category IDs from JobBoardly's native category picker.
+  const nativeBenefits = new Map([
+    ['19974', 'Student Loan Forgiveness'],
+    ['19975', 'Relocation Assistance'],
+    ['19976', 'Sign-On Bonuses']
+  ]);
+  function benefitDestination(href) {
+    if (!URL.canParse(href)) return;
+    const url = new URL(href);
+    if (url.origin !== location.origin || !/^\/jobs\/?$/.test(url.pathname)) return;
+    const params = url.searchParams;
+    const ids = [...params.getAll('category_id'), ...params.getAll('category_id[]')];
+    // Never discard another native facet when converting a combined URL.
+    if (!ids.length || ids.some(id => !nativeBenefits.has(id))) return;
+    for (const key of params.keys()) {
+      if (!/^(?:category_id(?:\[\])?|benefit|profession|work|setting|state|compact|q|page|ref|utm_.*|gclid|fbclid)$/.test(key)) return;
+    }
+    params.delete('category_id');
+    params.delete('category_id[]');
+    for (const id of ids) {
+      const name = nativeBenefits.get(id);
+      if (!params.getAll('benefit').includes(name)) params.append('benefit', name);
+    }
+    url.pathname = '/custom-job-search';
+    return url.href;
+  }
+  function routeBenefitPage() {
+    const destination = benefitDestination(location.href);
+    if (destination) location.replace(destination);
+  }
+  document.addEventListener('turbo:load', routeBenefitPage);
+  routeBenefitPage();
+
   const scheduleRefresh = () => {
     if (refreshPending) {
       return;
@@ -73,6 +106,11 @@
       configureFrame();
       fixLayout();
       fixHeader();
+      for (const link of document.querySelectorAll('a[href*="category_id"]')) {
+        if (!(link instanceof HTMLAnchorElement)) continue;
+        const destination = benefitDestination(link.href);
+        if (destination) link.href = destination;
+      }
     });
   };
 

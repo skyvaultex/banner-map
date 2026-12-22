@@ -12,6 +12,11 @@ module.exports = function benefitEvidence(job) {
   const tags = (Array.isArray(job.categories) ? job.categories : []).map(c => clean(c?.name ?? c));
   const evidence = [];
   for (const [category, pattern] of rules) {
+    // Native categories are explicit assignments, not inferred offers.
+    if (tags.includes(clean(category))) {
+      evidence.push({ category, source: 'category', match: category });
+      continue;
+    }
     let hit, denied = false;
     for (const [source, text] of fields) {
       for (const match of text.matchAll(pattern)) {
@@ -35,10 +40,10 @@ module.exports = function benefitEvidence(job) {
         if (!hit && (offerVerb || affirmative || amount || listed || relocation || (source === 'title' && !tail))) hit = { category, source, match: match[0] };
       }
     }
-    // Never remove source tags, but suppress contradictory offers in search.
+    // A denial still overrides description, title and loose synonym matches.
     if (denied) continue;
     const exact = new RegExp('^' + pattern.source + '$');
-    if (tags.includes(clean(category)) || tags.some(tag => exact.test(tag))) {
+    if (tags.some(tag => exact.test(tag))) {
       evidence.push({ category, source: 'category', match: category });
     } else if (hit) evidence.push(hit);
   }
