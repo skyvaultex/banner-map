@@ -95,6 +95,28 @@
   document.addEventListener('turbo:load', routeBenefitPage);
   routeBenefitPage();
 
+  function fixStateSearch() {
+    const guide = document.querySelector('.pcs-state-page[data-state]');
+    const state = guide?.querySelector('.native-jobs-intro[id]')?.id.match(/^([a-z]{2})-jobs$/i)?.[1].toUpperCase();
+    if (state) {
+      // Resource cards are CMS content. Keep the separate Compact-only CTA intact.
+      const destination = `/custom-job-search?state=${state}`;
+      for (const link of guide.querySelectorAll('.resource-links a[href]')) {
+        if (link.origin !== location.origin || !/^\/(?:jobs|custom-job-search|s\/[a-z]{2})\/?$/i.test(link.pathname)) continue;
+        if (link.getAttribute('href') !== destination) link.href = destination;
+      }
+    }
+    const stateSearch = /^\/s\/[a-z]{2}\/?$/i.test(location.pathname) &&
+      document.querySelector('.boards-jobs-filters input[name="place"]')?.defaultValue;
+    if (state || stateSearch) {
+      const button = document.querySelector('.boards-jobs-filters input[type="submit"][value="Filter jobs"]');
+      if (button) {
+        button.value = 'Refine your job search';
+        button.dataset.disableWith = button.value;
+      }
+    }
+  }
+
   const scheduleRefresh = () => {
     if (refreshPending) {
       return;
@@ -106,6 +128,7 @@
       configureFrame();
       fixLayout();
       fixHeader();
+      fixStateSearch();
       for (const link of document.querySelectorAll('a[href*="category_id"]')) {
         if (!(link instanceof HTMLAnchorElement)) continue;
         const destination = benefitDestination(link.href);

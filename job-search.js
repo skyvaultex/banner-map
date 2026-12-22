@@ -205,7 +205,7 @@
       <form role="search"><input type="search" aria-label="Keywords" placeholder="Job title, company or keyword"><button>Search</button></form>
     </header>
     <div class="ptc-layout">
-      <details><summary>Filters</summary><div class="ptc-fields"></div></details>
+      <details><summary>Refine your job search</summary><div class="ptc-fields"></div></details>
       <section aria-label="Search results">
         <div class="ptc-chips"></div>
         <h2 aria-live="polite" aria-atomic="true" tabindex="-1"></h2>
@@ -300,7 +300,15 @@
     return source;
   }
 
+  const browse = find('.ptc-native');
+  function updateBrowseLink(state) {
+    // Clear narrower filters without dropping the state. Retain the native fallback on failure.
+    browse.href = state ? `/custom-job-search?state=${state}` : native;
+    browse.textContent = state ? `Browse all jobs in ${states.get(state)}` : 'Browse all jobs on PTCompactStates.com';
+  }
+
   function unavailable() {
+    updateBrowseLink();
     clearTimeout(placementTimer);
     generation++;
     jobs = snapshot = null;
@@ -427,6 +435,7 @@
     if (url !== location.href) history[method](history.state, '', url);
     input.value = filters.q;
     find('select').value = filters.state;
+    updateBrowseLink(filters.state);
     chips.replaceChildren();
     const chip = (value, patch) => button(chips, `${value} ×`, () => update(patch, true)).setAttribute('aria-label', `Remove ${value}`);
     if (filters.q) chip(filters.q, { q: '' });

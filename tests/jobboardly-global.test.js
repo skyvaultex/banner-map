@@ -141,3 +141,23 @@ test('native benefit links preserve custom filters and leave unrelated native se
   });
   await page.waitForURL(origin + '/custom-job-search?benefit=Sign-On+Bonuses', { timeout: 3000 });
 });
+
+test('state resource links recover the guide state without changing Compact-only or unrelated links', { skip: !process.env.PTC_BROWSER }, async t => {
+  const { chromium } = require('playwright-core');
+  const browser = await chromium.launch({ executablePath: process.env.PTC_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route('**/*', route => route.request().isNavigationRequest() ? route.fulfill({
+    contentType: 'text/html', body: `<article class="pcs-state-page" data-state="Washington, DC">
+    <a href="/custom-job-search?state=DC&compact=1">Compact only</a>
+    <nav class="resource-links"><a href="/faq">FAQ</a><a href="/s/dc">Jobs</a></nav>
+    <section class="native-jobs-intro" id="dc-jobs"></section></article>
+    <div class="boards-jobs-filters"><input type="submit" value="Filter jobs"></div>`
+  }) : route.abort());
+  await page.goto('https://www.ptcompactstates.com/s/washington-dc-pt-compact');
+  await page.addScriptTag({ content: source });
+  await page.waitForSelector('a[href="/custom-job-search?state=DC"]', { timeout: 3000 });
+  assert.deepEqual(await page.locator('a').evaluateAll(nodes => nodes.map(n => n.getAttribute('href'))),
+    ['/custom-job-search?state=DC&compact=1', '/faq', '/custom-job-search?state=DC']);
+  assert.equal(await page.locator('input').inputValue(), 'Refine your job search');
+});

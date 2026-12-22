@@ -176,6 +176,16 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
     });
   }
 
+  await t.test('state browse links revert to native search when the cache expires', async t => {
+    const { page } = await open(t, manifest, {}, '?state=DC&work=Travel');
+    await page.getByText('No matching jobs').waitFor();
+    const link = page.locator('.ptc-native');
+    assert.equal(await link.getAttribute('href'), '/custom-job-search?state=DC');
+    await page.clock.fastForward(60 * 60000);
+    await page.getByText('Retry').waitFor();
+    assert.equal(await link.getAttribute('href'), origin + '/jobs');
+  });
+
   await t.test('invalid chunk IDs fail closed before fetching', async t => {
     const { page, calls } = await open(t, { ...manifest, keywords: ['A'.repeat(64)] });
     await page.getByText('Retry').waitFor();

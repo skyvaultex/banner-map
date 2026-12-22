@@ -331,6 +331,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     await page.waitForFunction(wide => document.querySelector('details').open === wide, width > 760);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (width <= 375) {
+      assert.equal(await page.locator('summary').innerText(), 'Refine your job search');
       await page.locator('summary').click();
       assert.ok(await page.locator('select').isVisible());
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -403,7 +404,9 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   await page.getByText('12 jobs · Page 1 of 2').waitFor();
   assert.equal(await page.locator('input:checked').count(), 2);
   assert.equal(await page.locator('select').inputValue(), 'TX');
+  assert.equal(await page.locator('.ptc-native').getAttribute('href'), '/custom-job-search?state=TX');
   await page.getByText('Clear all').click();
+  assert.equal(await page.locator('.ptc-native').getAttribute('href'), base);
   assert.equal(page.url(), search);
   await page.route(`${base}.json`, route => route.fulfill({ json: [...Array(201).fill(row), ptaRow] }));
   await page.goto(search + '?ref=ad&state=TX&work=Travel&page=10#jobs');
