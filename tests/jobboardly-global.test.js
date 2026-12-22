@@ -161,3 +161,31 @@ test('state resource links recover the guide state without changing Compact-only
     ['/custom-job-search?state=DC&compact=1', '/faq', '/custom-job-search?state=DC']);
   assert.equal(await page.locator('input').inputValue(), 'Refine your job search');
 });
+
+test('only general CMS search links change across Turbo visits', { skip: !process.env.PTC_BROWSER }, async t => {
+  const { chromium } = require('playwright-core');
+  const browser = await chromium.launch({ executablePath: process.env.PTC_BROWSER });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route('**/*', route => route.request().isNavigationRequest()
+    ? route.fulfill({ contentType: 'text/html', body: '<main></main>' }) : route.abort());
+  await page.goto('https://www.ptcompactstates.com/');
+  await page.addScriptTag({ content: source });
+  for (const [path, html, count] of [
+    ['/', '<section id="section-78085"><a href="/jobs">View all →</a><a href="/jobs?page=2">Next</a></section>', 1],
+    ['/faq', '<article class="pcs-state-page"><section class="jobs-cta"><a href="/jobs">Search PT &amp; PTA Jobs</a></section><div class="faq-container"><a href="https://www.ptcompactstates.com/jobs">PT compact jobs</a></div></article>', 2],
+    ['/blog/', '<section id="section-79333"><a href="/jobs">Search PT &amp; PTA Jobs</a></section>', 1],
+    ['/custom-job-search', '<div data-ptc-job-search><a href="/jobs">Browse all jobs</a></div>', 0],
+    ['/s/tx', '<a href="/jobs">Jobs</a>', 0]
+  ]) {
+    await page.evaluate(([path, html]) => {
+      history.pushState({}, '', path);
+      document.querySelector('main').innerHTML = html + '<a class="fallback" href="/jobs">Fallback</a>';
+      document.dispatchEvent(new Event('turbo:render'));
+      return new Promise(resolve => requestAnimationFrame(() => resolve()));
+    }, [path, html]);
+    assert.equal(await page.locator('a[href="/custom-job-search"]').count(), count);
+    assert.equal(await page.locator('.fallback').getAttribute('href'), '/jobs');
+    if (path === '/') assert.equal(await page.getByText('Next').getAttribute('href'), '/jobs?page=2');
+  }
+});

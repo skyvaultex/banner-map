@@ -117,6 +117,22 @@
     }
   }
 
+  // Only the audited CMS sections should replace native search links, not the fallback.
+  const searchSections = new Map([
+    ['/', '#section-78085'],
+    ['/faq', '.pcs-state-page :is(.jobs-cta, .faq-container)'],
+    ['/blog', '#section-79333']
+  ]);
+  function fixSearchLinks() {
+    const section = searchSections.get(location.pathname.replace(/\/$/, '') || '/');
+    if (!section) return;
+    for (const link of document.querySelectorAll(`${section} a[href]`)) {
+      if (link.href === `${location.origin}/jobs` || link.href === 'https://www.ptcompactstates.com/jobs') {
+        link.href = '/custom-job-search';
+      }
+    }
+  }
+
   const scheduleRefresh = () => {
     if (refreshPending) {
       return;
@@ -129,6 +145,7 @@
       fixLayout();
       fixHeader();
       fixStateSearch();
+      fixSearchLinks();
       for (const link of document.querySelectorAll('a[href*="category_id"]')) {
         if (!(link instanceof HTMLAnchorElement)) continue;
         const destination = benefitDestination(link.href);
