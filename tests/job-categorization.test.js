@@ -254,10 +254,10 @@ test('aggregator frequency is a source-filtered GET-only count, excluding inacti
 
 for (const [plain_description, expected] of [
   ['We offer student loan forgiveness. Relocation assistance is provided. $10,000 sign-on bonus!',
-    ['Student Loan Forgiveness', 'Relocation Assistance', 'Sign-On Bonuses']],
-  ['Our hospital qualifies for the Public Service Loan Forgiveness (PSLF) program.', ['Student Loan Forgiveness']],
-  ['PSLF eligible; paid relocation; signing bonus: up to $3,000.', ['Student Loan Forgiveness', 'Relocation Assistance', 'Sign-On Bonuses']],
-  ['Student loan repayment assistance and tuition reimbursement', []],
+    ['Student Loan Assistance', 'Relocation Assistance', 'Sign-On Bonuses']],
+  ['Our hospital qualifies for the Public Service Loan Forgiveness (PSLF) program.', ['Student Loan Assistance']],
+  ['PSLF eligible; paid relocation; signing bonus: up to $3,000.', ['Student Loan Assistance', 'Relocation Assistance', 'Sign-On Bonuses']],
+  ['Student loan repayment assistance and tuition reimbursement', ['Student Loan Assistance']],
   ['No relocation assistance or sign-on bonus. Not eligible for PSLF.', []],
   ['Benefits: relocation assistance is not available. Sign-on bonus: No.', []],
   ['Ask about student loan forgiveness. Relocation assistance may be available.', []],
@@ -286,11 +286,47 @@ test('native assignments override inference; denials still suppress loose aliase
 
 test('native benefit IDs and description matches never cause category writes', async () => {
   const { plan, catalog } = await import('../scripts/job-categorization/sync.mjs');
-  const categories = ['Student Loan Forgiveness', 'Relocation Assistance', 'Sign-On Bonuses'];
+  const categories = ['Student Loan Assistance', 'Relocation Assistance', 'Sign-On Bonuses'];
   const index = catalog(categories.map((name, i) => ({ id: 19974 + i, name })));
   const result = plan({ id: 1, title: 'PT', category_ids: [19976, 19975], categories: categories.slice(1).reverse(),
     plain_description: 'Signing bonus offered. PSLF eligible.' }, index);
   assert.deepEqual(result.category_ids, [19976, 19975]);
   assert.deepEqual(result.additions, []);
   assert.deepEqual(result.benefits.map(hit => hit.category), categories);
+});
+
+for (const plain_description of [
+  'New grads welcome!', 'New graduates are encouraged to apply.', 'Recent graduates will be considered.',
+  'New grads will be trained.', 'We welcome new PT graduates.', 'Open to new grads.', 'New graduates welcome. No prior experience required.',
+  'One year of experience preferred; new graduates are welcome.', 'We will train the right new graduate.',
+  'New grads welcome! Experience preferred but not required.', 'New grad friendly.', 'New grads welcome! No prior PT experience required.', 'Experience required: 0 years. New grads welcome.'
+]) test(`graduate eligibility: ${plain_description}`, () => {
+  assert.deepEqual(classify({ title: 'PT', plain_description }).benefits.map(h => h.category), ['New Grad']);
+});
+for (const plain_description of [
+  'New grads welcome! 2 years of PT experience are required.', 'Mentor new graduates.', 'New grad mentorship program.', 'Graduate of an accredited physical therapy program.',
+  'New grads welcome, but must have 2+ years in outpatient therapy.', 'We do not accept new grads.', 'New grads welcome. New graduates will not be considered.',
+  'New grads welcome. Must have 2 years of outpatient experience.', 'New grads welcome; minimum of one year of experience.',
+  'New grads welcome. Experience: 2 years required.', 'New graduates encouraged to apply. Prior experience required.',
+  'New grads welcome, but experienced candidates only.', 'Not open to new grads.'
+]) test(`not graduate eligibility: ${plain_description}`, () => {
+  assert.deepEqual(classify({ title: 'PT', plain_description }).benefits, []);
+});
+for (const plain_description of [
+  'No student loan repayment but we offer student loan forgiveness.', 'Employer will make contributions to your student loans.',
+  'We contribute $200 per month toward your student loans.', 'Employer contributions toward your student loans.', 'Employer student loan contributions.',
+  'Student loan repayment program — tax free.', 'We offer student loan assistance.',
+  'Up to $25,000 for student loans!', 'Our company pays your student loans.'
+]) test(`student loan assistance: ${plain_description}`, () => {
+  assert.deepEqual(classify({ title: 'PT', plain_description }).benefits.map(h => h.category), ['Student Loan Assistance']);
+});
+for (const plain_description of ['Student loan repayment assistance not offered.', 'We provide student loan repayment counseling.',
+  'Tuition reimbursement.', 'No student loan contributions.', 'Ask about student loan repayment assistance.', 'Do you have student loans?']) {
+  test(`not loan assistance: ${plain_description}`, () => assert.deepEqual(classify({ title: 'PT', plain_description }).benefits, []));
+}
+test('native legacy and renamed loan tags deduplicate; experience overrides native graduate eligibility', () => {
+  const categories = ['Student Loan Forgiveness', 'Student Loan Assistance', 'New Grad'];
+  const job = { title: 'PT', categories, plain_description: 'PSLF eligible.' };
+  assert.deepEqual(classify(job).benefits.map(h => h.category), ['Student Loan Assistance', 'New Grad']);
+  assert.deepEqual(classify({ ...job, plain_description: 'No new graduates.' }).benefits.map(h => h.category), ['Student Loan Assistance']);
 });

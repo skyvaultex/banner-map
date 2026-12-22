@@ -157,7 +157,7 @@ test('MA deep link filters by region, not matching letters elsewhere', () => {
   assert.deepEqual(results.map(job => job.location), locations.slice(0, 2));
 });
 test('URL round trip with multiple selections', () => {
-  const filters = { q: 'PT & rehab', profession: ['PT', 'PTA'], work: ['Per Diem'], setting: ['Home Health'], benefit: ['Student Loan Forgiveness', 'Sign-On Bonuses'], state: 'DC', compact: true, page: 3 };
+  const filters = { q: 'PT & rehab', profession: ['PT', 'PTA'], work: ['Per Diem'], setting: ['Home Health'], benefit: ['Student Loan Assistance', 'Sign-On Bonuses'], state: 'DC', compact: true, page: 3 };
   assert.deepEqual(readFilters(writeFilters(base, filters), options), filters);
 });
 test('preserve other params and hash when clearing', () => assert.equal(writeFilters(`${base}?q=a&ref=ad&page=4#top`, readFilters(base, options)), `${base}?ref=ad#top`));
@@ -264,7 +264,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     if (url.href === `${origin}/`) return route.fulfill({ contentType: 'text/html', body: '<iframe width="1100" height="1000" src="https://banner.test/"></iframe>' });
     if (url.href === `${base}.json`) {
       calls++;
-      return route.fulfill({ status: calls === 1 ? 503 : 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: [{ ...row, highlighted: true }, ...Array(10).fill(row), { ...detailed, sticky: true, highlighted: true }, ptaRow] });
+      return route.fulfill({ status: calls === 1 ? 503 : 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: [{ ...row, highlighted: true }, ...Array(10).fill(row), { ...detailed, sticky: true, highlighted: true, description: { plain: 'Acute Care practice. New grads welcome.' } }, ptaRow] });
     }
     if ([origin, apex].includes(url.origin) && route.request().isNavigationRequest() && url.pathname !== '/job-search-test-page.html') {
       const script = `<script defer src="${cdn}/jobboardly-job-search-loader.js"></script>`;
@@ -357,6 +357,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   for (const [selector, query] of [
     ['[data-filter-intent="travel"]', '?work=Travel'],
     ['[data-filter-intent="part-time"]', '?work=Part+Time'],
+    ['[data-filter-intent="new-grad"]', '?benefit=New+Grad'],
     ['[data-filter-intent="home-health"]', '?setting=Home+Health'],
     ['.us-map a[data-state="TX"]', '?state=TX'],
     ['.map-fallback a', '']
@@ -385,7 +386,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     await page.waitForURL(search + query);
     for (const refresh of [false, true]) {
       if (refresh) await page.reload();
-      const expected = query === '?work=Part+Time' ? '1 job · Page 1 of 1' : query ? '12 jobs · Page 1 of 2' : '13 jobs · Page 1 of 2';
+      const expected = ['?work=Part+Time', '?benefit=New+Grad'].includes(query) ? '1 job · Page 1 of 1' : query ? '12 jobs · Page 1 of 2' : '13 jobs · Page 1 of 2';
       await page.getByText(expected).waitFor();
       assert.equal(page.url(), search + query);
       if (query === '?state=TX') assert.equal(await page.locator('select').inputValue(), 'TX');
@@ -448,8 +449,8 @@ test('part-time and benefit search combine with existing facets without changing
   const filters = readFilters(`${base}?work=Part+Time&benefit=Sign-On+Bonuses&state=TX&setting=Home+Health&q=lead`, options);
   assert.deepEqual(filters.work, ['Part Time']);
   assert.ok(matches(job, filters));
-  assert.ok(!matches(job, { ...filters, benefit: ['Student Loan Forgiveness'] }));
-  assert.ok(matches(job, { ...filters, benefit: ['Student Loan Forgiveness', 'Relocation Assistance'] }));
+  assert.ok(!matches(job, { ...filters, benefit: ['Student Loan Assistance'] }));
+  assert.ok(matches(job, { ...filters, benefit: ['Student Loan Assistance', 'Relocation Assistance'] }));
   assert.ok(!matches(normalize({ ...row, title: 'Not part time', arrangement: 'fulltime' }), { work: ['Part Time'] }));
   assert.ok(matches(normalize({ ...row, categories: [{name:'Part-Time'}] }), { work: ['Part Time'] }));
   assert.ok(options.work.includes('Permanent') && options.work.includes('Temp to Perm'));
@@ -459,10 +460,35 @@ test('native benefits union with cached detections only under Other Consideratio
   const categories = [{ name: 'Sign-On Bonuses' }, { name: 'Relocation Assistance' }];
   const job = normalize({ ...row, categories, benefits: ['Sign-On Bonuses', 'Student Loan Forgiveness', 'Sign-On Bonuses'] });
   const options = optionsFor([job]);
-  assert.deepEqual(job.benefits, ['Student Loan Forgiveness', 'Relocation Assistance', 'Sign-On Bonuses']);
+  assert.deepEqual(job.benefits, ['Student Loan Assistance', 'Relocation Assistance', 'Sign-On Bonuses']);
   for (const name of job.benefits) {
     assert.deepEqual(Object.keys(options).filter(key => options[key].includes(name)), ['benefit']);
     assert.ok(matches(job, { benefit: [name], state: 'TX', setting: ['Other'] }));
   }
   assert.deepEqual(normalize({ ...row, categories, description: { plain: 'Sign-on bonus available. PSLF eligible.' } }).benefits, job.benefits);
+});
+
+test('loan links canonicalize once and preserve combined filters, page and tracking', () => {
+  const href = `${base}?benefit=Student+Loan+Forgiveness&benefit=Student+Loan+Assistance&benefit=New+Grad&state=TX&work=Travel&page=2&ref=mail#results`;
+  const filters = readFilters(href, options);
+  assert.deepEqual(filters.benefit, ['Student Loan Assistance', 'New Grad']);
+  const url = new URL(writeFilters(href, filters));
+  assert.deepEqual(url.searchParams.getAll('benefit'), filters.benefit);
+  for (const [key, value] of Object.entries({ state: 'TX', work: 'Travel', page: '2', ref: 'mail' })) assert.equal(url.searchParams.get(key), value);
+  assert.equal(url.hash, '#results');
+  const old = normalize({ ...row, categories: [{ name: 'Student Loan Forgiveness' }], benefits: [] });
+  assert.deepEqual(old.categories, ['Student Loan Assistance']);
+  assert.deepEqual(old.benefits, ['Student Loan Assistance']);
+});
+
+test('New Grad combines with state and work while respecting eligibility conflicts', () => {
+  const filters = readFilters(`${base}?benefit=New+Grad&state=TX&work=Travel`, options);
+  const grad = normalize({ ...row, description: { plain: 'New graduates are welcome.' } });
+  assert.ok(matches(grad, filters));
+  assert.ok(!matches(grad, { ...filters, state: 'CA' }));
+  assert.ok(!matches(grad, { ...filters, work: ['Permanent'] }));
+  const tagged = { ...row, categories: [...row.categories, { name: 'New Grad' }] };
+  assert.ok(matches(normalize(tagged), filters));
+  assert.ok(!matches(normalize({ ...tagged, benefits: [] }), filters));
+  assert.ok(!matches(normalize({ ...tagged, description: { plain: 'Prior experience is required.' } }), filters));
 });

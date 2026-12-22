@@ -9,11 +9,13 @@
   const text = value => typeof value === 'string' ? value.trim() : '';
   const lower = value => text(value).toLowerCase();
   const groups = { profession: 'Profession', work: 'Work arrangement', setting: 'Practice setting', benefit: 'Other Considerations' };
-  const benefit = ['Student Loan Forgiveness', 'Relocation Assistance', 'Sign-On Bonuses'];
+  const benefit = ['Student Loan Assistance', 'Relocation Assistance', 'Sign-On Bonuses', 'New Grad'];
+  const legacyLoan = 'Student Loan Forgiveness';
   const work = ['Travel', 'Per Diem', 'Part Time', 'Temp to Perm', 'Permanent'];
   const setting = ['Skilled Nursing', 'Acute Care', 'Home Health', 'Outpatient', 'Rehab',
     'Inpatient', 'Senior Living', 'School-Based', 'Other'];
   const aliases = new Map([...work, ...setting, ...benefit, 'PT', 'PTA'].map(name => [lower(name).replace(/-/g, ' '), name]));
+  aliases.set(lower(legacyLoan), 'Student Loan Assistance');
   for (const [name, code] of [['Physical Therapist', 'PT'], ['Physical Therapist Assistant', 'PTA']]) {
     aliases.set(lower(name), code);
     aliases.set(lower(`${name} (${code})`), code);
@@ -77,7 +79,10 @@
   function benefitsOf(row, categories) {
     const detected = Array.isArray(row.benefits) ? row.benefits :
       classifyBenefits ? classifyBenefits(row).map(hit => hit.category) : [];
-    return benefit.filter(name => categories.includes(name) || detected.includes(name));
+    // The classifier can veto a New Grad tag when the listing requires experience.
+    return benefit.filter(name => detected.includes(name) ||
+      (name === 'Student Loan Assistance' && detected.includes(legacyLoan)) ||
+      (name !== 'New Grad' && categories.includes(name)));
   }
 
   function normalize(row) {
@@ -169,6 +174,7 @@
     const state = p.get('state');
     const filters = { q: text(p.get('q')), state: states.has(state) ? state : '', compact: p.get('compact') === '1', page: Number(p.get('page')) || 1 };
     // Accept old shared links, but emit only the current filter name.
+    if (p.getAll('benefit').includes(legacyLoan)) p.append('benefit', 'Student Loan Assistance');
     if (p.getAll('setting').includes('Unspecified')) p.append('setting', 'Other');
     for (const key of Object.keys(groups)) filters[key] = options[key].filter(value => p.getAll(key).includes(value));
     return filters;
@@ -276,7 +282,7 @@
     });
     const source = { jobs, validatedAt, keywords, ready: !count };
     // Only a legacy snapshot needs descriptions to reconstruct missing facets.
-    if (classifyBenefits && rows.some(row => !Array.isArray(row.benefits))) {
+    if (classifyBenefits && (manifest.benefitVersion !== 2 || rows.some(row => !Array.isArray(row.benefits)))) {
       await withKeywords(source, rows);
     }
     return source;
@@ -288,7 +294,7 @@
     if (descriptions.some(value => typeof value !== 'string')) throw new Error('Invalid keywords');
     source.jobs.forEach((job, i) => {
       job.keywords = searchText(job, descriptions[i]);
-      if (legacyRows) job.benefits = benefitsOf({ ...legacyRows[i], description: { plain: descriptions[i] } }, job.categories);
+      if (legacyRows) job.benefits = benefitsOf({ ...legacyRows[i], benefits: undefined, description: { plain: descriptions[i] } }, job.categories);
     });
     source.ready = true;
     return source;
@@ -479,7 +485,9 @@
       add(body, 'p', [job.company, job.location || 'Location not specified'].filter(Boolean).join(' · '));
       const meta = [job.salary, job.employment, job.posted && `Posted ${job.posted}`].filter(Boolean);
       if (meta.length) add(body, 'p', meta.join(' · ')).className = 'ptc-meta';
-      for (const category of job.categories) add(body, 'span', category);
+      for (const category of new Set(job.categories)) {
+        if (category !== 'New Grad' || job.benefits.includes(category)) add(body, 'span', category);
+      }
       if (active.has(job.state)) add(body, 'span', 'Compact State').className = 'ptc-compact';
     }
     nav.replaceChildren();

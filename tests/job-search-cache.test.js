@@ -8,7 +8,7 @@ const now = Date.UTC(2026, 11, 19);
 const id = n => String(n).repeat(64);
 const job = (title, extra) => ({ title, links: { self: `${origin}/jobs/${title}` },
   categories: [{ name: 'Travel' }], benefits: [], ...extra });
-const manifest = { version: 1, count: 2, inventory: [id(1)], keywords: [id(2), id(3)], validatedAt: now, previous: null };
+const manifest = { version: 1, benefitVersion: 2, count: 2, inventory: [id(1)], keywords: [id(2), id(3)], validatedAt: now, previous: null };
 const previous = { ...manifest, count: 1, inventory: [id(4)], keywords: [id(5)] };
 
 test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
@@ -70,7 +70,7 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
     await page.getByText('First', { exact: true }).waitFor();
     await page.locator('details summary').click();
     await page.getByText('Other Considerations').waitFor();
-    assert.equal(await page.getByLabel('Student Loan Forgiveness (1)').count(), 1);
+    assert.equal(await page.getByLabel('Student Loan Assistance (1)').count(), 1);
     assert.equal(await page.locator('input[value="Relocation Assistance"]').count(), 1);
     await page.getByLabel('Relocation Assistance (1)').check();
     assert.equal(new URL(page.url()).searchParams.get('benefit'), 'Relocation Assistance');
@@ -80,6 +80,16 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
     await page.getByText('First', { exact: true }).waitFor();
     assert.ok(await page.locator('input[value="Relocation Assistance"]').isChecked());
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  });
+
+  await t.test('pre-upgrade benefit indexes reclassify from matching descriptions', async t => {
+    const { page } = await open(t, { ...manifest, benefitVersion: undefined }, {
+      1: [job('First'), job('Second', { categories: [{ name: 'New Grad' }] })],
+      2: ['New grads welcome! Student loan repayment assistance.'], 3: ['Experience required.']
+    }, '?benefit=New+Grad');
+    await page.getByText('First', { exact: true }).waitFor();
+    assert.deepEqual(await page.locator('h3').allTextContents(), ['First']);
+    assert.equal(await page.getByLabel('Student Loan Assistance (1)').count(), 1);
   });
 
   await t.test('legacy snapshots recover benefit evidence from their matching keyword index', async t => {
@@ -96,7 +106,7 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
     const { page, calls } = await open(t, manifest, {}, '', 'true', true);
     await page.getByText('Live', { exact: true }).waitFor();
     assert.deepEqual(calls, ['feed']);
-    assert.ok(await page.getByLabel('Student Loan Forgiveness (1)').isEnabled());
+    assert.ok(await page.getByLabel('Student Loan Assistance (1)').isEnabled());
   });
 
   await t.test('lazy ordered descriptions retain spacing, field boundaries and counts', async t => {

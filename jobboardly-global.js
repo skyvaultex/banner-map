@@ -64,7 +64,7 @@
 
   // Board-specific category IDs from JobBoardly's native category picker.
   const nativeBenefits = new Map([
-    ['19974', 'Student Loan Forgiveness'],
+    ['19974', 'Student Loan Assistance'],
     ['19975', 'Relocation Assistance'],
     ['19976', 'Sign-On Bonuses']
   ]);

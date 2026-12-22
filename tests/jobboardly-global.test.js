@@ -133,7 +133,7 @@ test('native benefit links preserve custom filters and leave unrelated native se
   }), links);
   await page.waitForSelector('a[href*="benefit=Student"]', { state: 'attached', timeout: 3000 });
   assert.deepEqual(await page.locator('a').evaluateAll(nodes => nodes.map(a => a.getAttribute('href'))), [
-    origin + '/custom-job-search?state=TX&benefit=Student+Loan+Forgiveness#results',
+    origin + '/custom-job-search?state=TX&benefit=Student+Loan+Assistance#results',
     origin + '/custom-job-search?benefit=Relocation+Assistance&benefit=Sign-On+Bonuses', ...links.slice(2)]);
   await page.evaluate(() => {
     history.pushState({}, '', '/jobs?category_id=19976');
