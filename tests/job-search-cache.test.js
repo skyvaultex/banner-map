@@ -61,6 +61,30 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
     return { page, calls, search };
   }
 
+  await t.test('cards show all cached benefits once, independent of selected filters', async t => {
+    const benefits = ['Student Loan Assistance', 'Relocation Assistance', 'Sign-On Bonuses', 'New Grad'];
+    const { page, calls } = await open(t, manifest, { 1: [
+      job('First', { categories: [{ name: 'Travel' }, { name: 'Student Loan Forgiveness' }], benefits }),
+      job('Second', { categories: [{ name: 'New Grad' }], benefits: [] })
+    ] });
+    await page.locator('article').first().waitFor();
+    const tags = page.locator('article').first().locator('span');
+    assert.deepEqual(await tags.allTextContents(), ['Travel', ...benefits]);
+    assert.equal(await page.locator('article').nth(1).locator('span').count(), 0);
+    await page.getByLabel('New Grad (1)').check();
+    assert.equal(await page.locator('article').count(), 1);
+    for (const width of [1440, 375]) {
+      await page.setViewportSize({ width, height: 800 });
+      assert.deepEqual(await tags.allTextContents(), ['Travel', ...benefits]);
+      assert.ok(await tags.evaluateAll(nodes => nodes.every(n => {
+        const card = n.closest('article').getBoundingClientRect();
+        const tag = n.getBoundingClientRect();
+        return tag.left >= card.left && tag.right <= card.right && tag.bottom <= card.bottom;
+      })));
+    }
+    assert.deepEqual(calls, ['manifest', '1']);
+  });
+
   await t.test('mobile benefit facets use inventory alone, combine and restore from shared URLs', async t => {
     const { page, calls } = await open(t, manifest, { 1: [
       job('First', { arrangement: 'parttime', categories: [{ name: 'Relocation Assistance' }, { name: 'Student Loan Forgiveness' }], benefits: ['Relocation Assistance'] }),

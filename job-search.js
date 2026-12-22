@@ -485,7 +485,7 @@
       add(body, 'p', [job.company, job.location || 'Location not specified'].filter(Boolean).join(' · '));
       const meta = [job.salary, job.employment, job.posted && `Posted ${job.posted}`].filter(Boolean);
       if (meta.length) add(body, 'p', meta.join(' · ')).className = 'ptc-meta';
-      for (const category of new Set(job.categories)) {
+      for (const category of new Set([...job.categories, ...job.benefits])) {
         if (category !== 'New Grad' || job.benefits.includes(category)) add(body, 'span', category);
       }
       if (active.has(job.state)) add(body, 'span', 'Compact State').className = 'ptc-compact';
