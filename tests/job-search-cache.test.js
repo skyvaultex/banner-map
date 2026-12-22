@@ -7,7 +7,7 @@ const api = 'https://ptbackend-topaz.vercel.app/api/search-';
 const now = Date.UTC(2026, 11, 19);
 const id = n => String(n).repeat(64);
 const job = (title, extra) => ({ title, links: { self: `${origin}/jobs/${title}` },
-  categories: [{ name: 'Travel' }], ...extra });
+  categories: [{ name: 'Travel' }], benefits: [], ...extra });
 const manifest = { version: 1, count: 2, inventory: [id(1)], keywords: [id(2), id(3)], validatedAt: now, previous: null };
 const previous = { ...manifest, count: 1, inventory: [id(4)], keywords: [id(5)] };
 
@@ -15,6 +15,11 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
   const { chromium } = require('playwright-core');
   const browser = await chromium.launch({ executablePath: process.env.PTC_BROWSER });
   t.after(() => browser.close());
+
+  const fs = require('node:fs');
+  const out = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ptc-cache-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  require('node:child_process').execFileSync(process.execPath, [path.resolve(__dirname, '../scripts/build-search.mjs'), out]);
 
   async function open(t, data = manifest, overrides = {}, query = '', cache = '1', directDefault = false) {
     const page = await browser.newPage();
@@ -30,14 +35,14 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
       if (route.request().isNavigationRequest()) return route.fulfill({ contentType: 'text/html; charset=utf-8',
         body: `<div data-ptc-job-search data-cache="${cache}"></div><script src="/jobboardly-job-search-loader.js"></script>` });
       if (directDefault && url.endsWith('/jobboardly-job-search-loader.js')) {
-        const loader = require('node:fs').readFileSync(path.join(__dirname, '..', path.basename(url)), 'utf8');
+        const loader = require('node:fs').readFileSync(path.join(out, path.basename(url)), 'utf8');
         return route.fulfill({ contentType: 'text/javascript', body: loader.replace('const USE_CACHE = true;', 'const USE_CACHE = false;') });
       }
-      if (url.endsWith('.js')) return route.fulfill({ path: path.join(__dirname, '..', path.basename(url)), contentType: 'text/javascript' });
-      if (url.endsWith('.css')) return route.fulfill({ body: '', contentType: 'text/css' });
+      if (url.endsWith('.js')) return route.fulfill({ path: path.join(out, path.basename(url)), contentType: 'text/javascript' });
+      if (url.endsWith('.css')) return route.fulfill({ path: path.join(out, path.basename(url)), contentType: 'text/css' });
       if (url === `${origin}/jobs.json`) {
         calls.push('feed');
-        return route.fulfill({ json: [job('Live')] });
+        return route.fulfill({ json: [job('Live', { benefits: undefined, description: { plain: 'PSLF eligible.' } })] });
       }
       if (url === `${api}manifest`) {
         calls.push('manifest');
@@ -56,10 +61,40 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
     return { page, calls, search };
   }
 
+  await t.test('mobile benefit facets use inventory alone, combine and restore from shared URLs', async t => {
+    const { page, calls } = await open(t, manifest, { 1: [
+      job('First', { arrangement: 'parttime', benefits: ['Relocation Assistance'] }),
+      job('Second', { benefits: ['Sign-On Bonuses'] })
+    ] }, '?work=Part+Time');
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.getByText('First', { exact: true }).waitFor();
+    await page.locator('details summary').click();
+    await page.getByText('Other Considerations').waitFor();
+    await page.getByLabel('Relocation Assistance (1)').check();
+    assert.equal(new URL(page.url()).searchParams.get('benefit'), 'Relocation Assistance');
+    assert.equal(await page.locator('h3').count(), 1);
+    assert.deepEqual(calls, ['manifest', '1']);
+    await page.reload();
+    await page.getByText('First', { exact: true }).waitFor();
+    assert.ok(await page.locator('input[value="Relocation Assistance"]').isChecked());
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  });
+
+  await t.test('legacy snapshots recover benefit evidence from their matching keyword index', async t => {
+    const { page, calls } = await open(t, manifest, {
+      1: [job('Old', { benefits: undefined }), job('Other', { benefits: undefined })],
+      2: ['Sign-on bonus: $2,000'], 3: ['No signing bonus.']
+    }, '?benefit=Sign-On+Bonuses');
+    await page.getByText('Old', { exact: true }).waitFor();
+    assert.deepEqual(await page.locator('h3').allTextContents(), ['Old']);
+    assert.deepEqual(calls.sort(), ['1', '2', '3', 'manifest']);
+  });
+
   await t.test('only literal 1 opts in with the direct rollback loader', async t => {
     const { page, calls } = await open(t, manifest, {}, '', 'true', true);
     await page.getByText('Live', { exact: true }).waitFor();
     assert.deepEqual(calls, ['feed']);
+    assert.ok(await page.getByLabel('Student Loan Forgiveness (1)').isEnabled());
   });
 
   await t.test('lazy ordered descriptions retain spacing, field boundaries and counts', async t => {

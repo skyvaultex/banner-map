@@ -27,7 +27,7 @@ export function catalog(categories) {
 }
 
 export function plan(job, index, settingsOnly = false) {
-  const { evidence, review } = classify(job);
+  const { evidence, review, benefits } = classify(job);
   let existing, ids;
   if (index) {
     if (!isId(job.id) || !Array.isArray(job.category_ids) || !Array.isArray(job.categories) ||
@@ -58,7 +58,7 @@ export function plan(job, index, settingsOnly = false) {
     additions.push(category);
   }
   return { id: job.id ?? null, title: job.title, url: index ? job.url : job.links?.self,
-    existing, additions, evidence, review, category_ids: ids };
+    existing, additions, evidence, benefits, review, category_ids: ids };
 }
 
 export function summarize(rows) {

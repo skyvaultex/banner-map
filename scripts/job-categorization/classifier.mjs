@@ -1,3 +1,4 @@
+import benefitEvidence from './benefits.cjs';
 // Category names are board labels, not employment arrangements such as fulltime.
 const types = new Map([
   ['Travel', /\btravel(?:ing|ling|er)?\b/gi],
@@ -155,5 +156,6 @@ export function classify(job) {
       review.push(`${group}: conflicting ${hits.map(h => h.category).join(' / ')}`);
     } else evidence.push(...hits);
   }
-  return { evidence, review };
+  // Benefits expire with the offer; never persist them as additive category IDs.
+  return { evidence, review, benefits: benefitEvidence(job) };
 }

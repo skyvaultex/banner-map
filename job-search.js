@@ -8,8 +8,9 @@
   const states = new Map(codes.map((code, i) => [code, names[i]]));
   const text = value => typeof value === 'string' ? value.trim() : '';
   const lower = value => text(value).toLowerCase();
-  const groups = { profession: 'Profession', work: 'Work arrangement', setting: 'Practice setting' };
-  const work = ['Travel', 'Per Diem', 'Temp to Perm', 'Permanent'];
+  const groups = { profession: 'Profession', work: 'Work arrangement', setting: 'Practice setting', benefit: 'Other Considerations' };
+  const benefit = ['Student Loan Forgiveness', 'Relocation Assistance', 'Sign-On Bonuses'];
+  const work = ['Travel', 'Per Diem', 'Part Time', 'Temp to Perm', 'Permanent'];
   const setting = ['Skilled Nursing', 'Acute Care', 'Home Health', 'Outpatient', 'Rehab',
     'Inpatient', 'Senior Living', 'School-Based', 'Other'];
   const aliases = new Map([...work, ...setting, 'PT', 'PTA'].map(name => [lower(name).replace(/-/g, ' '), name]));
@@ -70,6 +71,14 @@
     return lower([title, company, location, ...categories, text(description)].join(' '));
   }
 
+  // The build inlines the same classifier for direct feeds and pre-upgrade snapshots.
+  const classifyBenefits = typeof document === 'undefined'
+    ? require('./scripts/job-categorization/benefits.cjs') : /* inline-benefits */ null;
+  function benefitsOf(row) {
+    if (Array.isArray(row.benefits)) return benefit.filter(name => row.benefits.includes(name));
+    return classifyBenefits ? classifyBenefits(row).map(hit => hit.category) : [];
+  }
+
   function normalize(row) {
     const title = text(row?.title);
     const url = text(row?.links?.self);
@@ -85,7 +94,8 @@
     const published = new Date(text(row.published_at));
     const posted = Number.isNaN(published.getTime()) ? '' : postedFormat.format(published);
     const expires = row.expires_at == null ? Infinity : Date.parse(text(row.expires_at));
-    return { title, url, company, location, state: stateOf(location), categories, keywords,
+    return { title, url, company, location, state: stateOf(location), categories, keywords, benefits: benefitsOf(row),
+      partTime: row.arrangement === 'parttime',
       expires, pinned: row.sticky === true, highlighted: row.highlighted === true,
       logo: logo.startsWith('https://cdn.jobboardly.com/') ? logo : '',
       salary: salaryLabel(row.salary), employment: employmentTypes.get(row.arrangement) || '', posted };
@@ -103,10 +113,12 @@
     for (const job of jobs) for (const name of job.categories) {
       if (/\b(therapist|therapist assistant|pathologist|audiologist|nurse|physician|technician|trainer|psychologist|dietitian|chiropractor)( \([a-z]+\))?$|^(OT|OTA|COTA|SLP|RN)$/i.test(name)) profession.add(name);
     }
-    return { profession: [...profession], work, setting };
+    return { profession: [...profession], work, setting, benefit };
   }
 
   function hasCategory(job, key, value) {
+    if (key === 'benefit') return job.benefits?.includes(value) ?? false;
+    if (key === 'work' && value === 'Part Time' && job.partTime) return true;
     if (key === 'setting' && value === 'Other') {
       return !job.categories.some(name => name !== 'Other' && setting.includes(name));
     }
@@ -260,14 +272,22 @@
       job.published = row.published_at == null ? -Infinity : Date.parse(text(row.published_at));
       return job;
     });
-    return { jobs, validatedAt, keywords, ready: !count };
+    const source = { jobs, validatedAt, keywords, ready: !count };
+    // Only a legacy snapshot needs descriptions to reconstruct missing facets.
+    if (classifyBenefits && rows.some(row => !Array.isArray(row.benefits))) {
+      await withKeywords(source, rows);
+    }
+    return source;
   }
 
-  async function withKeywords(source) {
+  async function withKeywords(source, legacyRows) {
     // At 1.5 Mbps the 5k description index alone takes over 20 seconds.
     const descriptions = await chunks(source.keywords, source.jobs.length, 45000);
     if (descriptions.some(value => typeof value !== 'string')) throw new Error('Invalid keywords');
-    source.jobs.forEach((job, i) => { job.keywords = searchText(job, descriptions[i]); });
+    source.jobs.forEach((job, i) => {
+      job.keywords = searchText(job, descriptions[i]);
+      if (legacyRows) job.benefits = benefitsOf({ ...legacyRows[i], description: { plain: descriptions[i] } });
+    });
     source.ready = true;
     return source;
   }
@@ -288,7 +308,8 @@
       // Share downloads across edits, but only commit the latest navigation.
       source.pending ??= withKeywords(source).catch(async error => {
         if (!source.previous || snapshot !== source) throw error;
-        return withKeywords(await inventory(source.previous));
+        const backup = await inventory(source.previous);
+        return backup.ready ? backup : withKeywords(backup);
       });
       const result = await source.pending;
       if (token !== generation) return;

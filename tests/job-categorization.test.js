@@ -251,3 +251,34 @@ test('aggregator frequency is a source-filtered GET-only count, excluding inacti
   assert.deepEqual(report.categories['Temp to Perm'].evidence,{'employment label':1});
   assert.doesNotMatch(JSON.stringify(report),/fixture|Employment Type:|plain_description|category_ids/);
 });
+
+for (const [plain_description, expected] of [
+  ['We offer student loan forgiveness. Relocation assistance is provided. $10,000 sign-on bonus!',
+    ['Student Loan Forgiveness', 'Relocation Assistance', 'Sign-On Bonuses']],
+  ['Our hospital qualifies for the Public Service Loan Forgiveness (PSLF) program.', ['Student Loan Forgiveness']],
+  ['PSLF eligible; paid relocation; signing bonus: up to $3,000.', ['Student Loan Forgiveness', 'Relocation Assistance', 'Sign-On Bonuses']],
+  ['Student loan repayment assistance and tuition reimbursement', []],
+  ['No relocation assistance or sign-on bonus. Not eligible for PSLF.', []],
+  ['Benefits: relocation assistance is not available. Sign-on bonus: No.', []],
+  ['Ask about student loan forgiveness. Relocation assistance may be available.', []],
+  ['Sign-on bonus policy. Relocation assistance. Information on PSLF.', []],
+  ['We offer a sign-on bonus. Sign-on bonus not available for this position.', []],
+  ['We do not offer relocation assistance. No signing bonus offered.', []],
+  ['Sign-on bonus: $0. Relocation assistance: N/A.', []]
+]) test(`offer evidence: ${plain_description}`, () => {
+  assert.deepEqual(classify({ title: 'PT', plain_description }).benefits.map(h => h.category), expected);
+});
+
+test('explicit benefits and existing manual categories remain independent of additive writes', () => {
+  const job = { title: 'PT', categories: ['Manual', 'Relocation Assistance'], plain_description: 'Sign-on bonus available' };
+  const result = classify(job);
+  assert.deepEqual(result.benefits.map(h => h.source), ['category', 'description']);
+  assert.deepEqual(result.evidence, []);
+  assert.deepEqual(job.categories, ['Manual', 'Relocation Assistance']);
+});
+
+test('an explicit denial suppresses a stale benefit tag without deleting it', () => {
+  const job = { title: 'PT', categories: ['Sign-On Bonuses'], plain_description: 'No sign-on bonus offered.' };
+  assert.deepEqual(classify(job).benefits, []);
+  assert.deepEqual(job.categories, ['Sign-On Bonuses']);
+});

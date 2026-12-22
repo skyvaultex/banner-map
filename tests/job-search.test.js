@@ -157,7 +157,7 @@ test('MA deep link filters by region, not matching letters elsewhere', () => {
   assert.deepEqual(results.map(job => job.location), locations.slice(0, 2));
 });
 test('URL round trip with multiple selections', () => {
-  const filters = { q: 'PT & rehab', profession: ['PT', 'PTA'], work: ['Per Diem'], setting: ['Home Health'], state: 'DC', compact: true, page: 3 };
+  const filters = { q: 'PT & rehab', profession: ['PT', 'PTA'], work: ['Per Diem'], setting: ['Home Health'], benefit: ['Student Loan Forgiveness', 'Sign-On Bonuses'], state: 'DC', compact: true, page: 3 };
   assert.deepEqual(readFilters(writeFilters(base, filters), options), filters);
 });
 test('preserve other params and hash when clearing', () => assert.equal(writeFilters(`${base}?q=a&ref=ad&page=4#top`, readFilters(base, options)), `${base}?ref=ad#top`));
@@ -182,7 +182,8 @@ test('built loader references content hashes for both assets and preserves the h
   const out = buildSearch(t);
   const loader = fs.readFileSync(path.join(out, 'jobboardly-job-search-loader.js'), 'utf8');
   for (const ext of ['js', 'css']) {
-    const bytes = fs.readFileSync(path.resolve(__dirname, `../job-search.${ext}`));
+    const bytes = fs.readFileSync(path.join(out, `job-search.${ext}`));
+    if (ext === 'js') assert.ok(bytes.toString().includes(String(require('../scripts/job-categorization/benefits.cjs'))));
     const hash = require('node:crypto').createHash('sha256').update(bytes).digest('hex').slice(0, 20);
     const asset = `job-search.${hash}.${ext}`;
     assert.ok(loader.includes(`'${asset}'`));
@@ -355,6 +356,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   const search = `${origin}/custom-job-search`;
   for (const [selector, query] of [
     ['[data-filter-intent="travel"]', '?work=Travel'],
+    ['[data-filter-intent="part-time"]', '?work=Part+Time'],
     ['[data-filter-intent="home-health"]', '?setting=Home+Health'],
     ['.us-map a[data-state="TX"]', '?state=TX'],
     ['.map-fallback a', '']
@@ -383,7 +385,8 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     await page.waitForURL(search + query);
     for (const refresh of [false, true]) {
       if (refresh) await page.reload();
-      await page.getByText(query ? '12 jobs · Page 1 of 2' : '13 jobs · Page 1 of 2').waitFor();
+      const expected = query === '?work=Part+Time' ? '1 job · Page 1 of 1' : query ? '12 jobs · Page 1 of 2' : '13 jobs · Page 1 of 2';
+      await page.getByText(expected).waitFor();
       assert.equal(page.url(), search + query);
       if (query === '?state=TX') assert.equal(await page.locator('select').inputValue(), 'TX');
       else if (query) assert.ok(await page.locator('input:checked').first().isChecked());
@@ -436,4 +439,18 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   await page.getByText('No matching jobs').waitFor();
   assert.equal(await page.locator('.ptc-native').getAttribute('href'), base);
   assert.equal(await page.locator('.ptc-native').innerText(), 'Browse all jobs on PTCompactStates.com');
+});
+
+test('part-time and benefit search combine with existing facets without changing categories', () => {
+  const job = normalize({ ...detailed, title: row.title, description: { plain: 'We offer a signing bonus and relocation assistance.' } });
+  assert.deepEqual(job.categories, ['PT', 'Travel', 'Home Health']);
+  assert.deepEqual(job.benefits, ['Relocation Assistance', 'Sign-On Bonuses']);
+  const filters = readFilters(`${base}?work=Part+Time&benefit=Sign-On+Bonuses&state=TX&setting=Home+Health&q=lead`, options);
+  assert.deepEqual(filters.work, ['Part Time']);
+  assert.ok(matches(job, filters));
+  assert.ok(!matches(job, { ...filters, benefit: ['Student Loan Forgiveness'] }));
+  assert.ok(matches(job, { ...filters, benefit: ['Student Loan Forgiveness', 'Relocation Assistance'] }));
+  assert.ok(!matches(normalize({ ...row, title: 'Not part time', arrangement: 'fulltime' }), { work: ['Part Time'] }));
+  assert.ok(matches(normalize({ ...row, categories: [{name:'Part-Time'}] }), { work: ['Part Time'] }));
+  assert.ok(options.work.includes('Permanent') && options.work.includes('Temp to Perm'));
 });

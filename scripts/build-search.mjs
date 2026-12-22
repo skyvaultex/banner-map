@@ -1,3 +1,4 @@
+import benefitEvidence from './job-categorization/benefits.cjs';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -16,7 +17,14 @@ for (const name of await readdir(root)) {
 let source = await readFile(join(root, loader), 'utf8');
 for (const ext of ['js', 'css']) {
   const name = `job-search.${ext}`;
-  const bytes = await readFile(join(root, name));
+  let bytes = await readFile(join(root, name));
+  if (ext === 'js') {
+    const script = bytes.toString();
+    const binding = '/* inline-benefits */ null';
+    if (!script.includes(binding)) throw new Error('Missing benefit classifier binding');
+    bytes = Buffer.from(script.replace(binding, () => String(benefitEvidence)));
+    await writeFile(join(out, name), bytes);
+  }
   const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 20);
   const asset = `job-search.${hash}.${ext}`;
   if (!source.includes(`'${name}'`)) throw new Error(`Missing loader reference to ${name}`);
