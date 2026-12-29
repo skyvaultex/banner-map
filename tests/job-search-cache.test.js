@@ -61,6 +61,18 @@ test('cached job search', { skip: !process.env.PTC_BROWSER }, async t => {
     return { page, calls, search };
   }
 
+  await t.test('4,000 cached listings paginate and filter without keyword downloads', async t => {
+    const rows = Array.from({ length: 4000 }, (_, i) => job('Clinic' + i, {
+      arrangement: i % 2 ? 'fulltime' : 'contract'
+    }));
+    const { page, calls } = await open(t, { ...manifest, count: rows.length }, { 1: rows }, '?page=400');
+    await page.getByText('4000 jobs · Page 400 of 400').waitFor();
+    assert.equal(await page.locator('article').count(), 10);
+    await page.getByLabel('Contract (2000)').check();
+    await page.getByText('2000 jobs · Page 1 of 200').waitFor();
+    assert.deepEqual(calls, ['manifest', '1']);
+  });
+
   await t.test('cards show all cached benefits once, independent of selected filters', async t => {
     const benefits = ['Student Loan Assistance', 'Relocation Assistance', 'Sign-On Bonuses', 'New Grad'];
     const { page, calls } = await open(t, manifest, { 1: [

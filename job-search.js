@@ -8,13 +8,16 @@
   const states = new Map(codes.map((code, i) => [code, names[i]]));
   const text = value => typeof value === 'string' ? value.trim() : '';
   const lower = value => text(value).toLowerCase();
-  const groups = { profession: 'Profession', work: 'Work arrangement', setting: 'Practice setting', benefit: 'Other Considerations' };
+  const groups = { profession: 'Profession', work: 'Work arrangement', setting: 'Practice setting', proficiency: 'Proficiency', benefit: 'Other Considerations' };
   const benefit = ['Student Loan Assistance', 'Relocation Assistance', 'Sign-On Bonuses', 'New Grad'];
   const legacyLoan = 'Student Loan Forgiveness';
-  const work = ['Travel', 'Per Diem', 'Part Time', 'Temp to Perm', 'Permanent'];
+  const work = ['Travel', 'Per Diem', 'Full Time', 'Part Time', 'Contract', 'Permanent'];
+  const nativeWork = new Map([['fulltime', 'Full Time'], ['parttime', 'Part Time'], ['contract', 'Contract']]);
+  const proficiency = ['Skilled'];
   const setting = ['Skilled Nursing', 'Acute Care', 'Home Health', 'Outpatient', 'Rehab',
     'Inpatient', 'Senior Living', 'School-Based', 'Other'];
-  const aliases = new Map([...work, ...setting, ...benefit, 'PT', 'PTA'].map(name => [lower(name).replace(/-/g, ' '), name]));
+  const aliases = new Map([...work, ...setting, ...proficiency, ...benefit, 'PT', 'PTA'].map(name => [lower(name).replace(/-/g, ' '), name]));
+  for (const [key, label] of nativeWork) aliases.set(key, label);
   aliases.set(lower(legacyLoan), 'Student Loan Assistance');
   for (const [name, code] of [['Physical Therapist', 'PT'], ['Physical Therapist Assistant', 'PTA']]) {
     aliases.set(lower(name), code);
@@ -101,7 +104,7 @@
     const posted = Number.isNaN(published.getTime()) ? '' : postedFormat.format(published);
     const expires = row.expires_at == null ? Infinity : Date.parse(text(row.expires_at));
     return { title, url, company, location, state: stateOf(location), categories, keywords, benefits: benefitsOf(row, categories),
-      partTime: row.arrangement === 'parttime',
+      nativeWork: nativeWork.get(row.arrangement),
       expires, pinned: row.sticky === true, highlighted: row.highlighted === true,
       logo: logo.startsWith('https://cdn.jobboardly.com/') ? logo : '',
       salary: salaryLabel(row.salary), employment: employmentTypes.get(row.arrangement) || '', posted };
@@ -120,12 +123,12 @@
       if (benefit.includes(name)) continue;
       if (/\b(therapist|therapist assistant|pathologist|audiologist|nurse|physician|technician|trainer|psychologist|dietitian|chiropractor)( \([a-z]+\))?$|^(OT|OTA|COTA|SLP|RN)$/i.test(name)) profession.add(name);
     }
-    return { profession: [...profession], work, setting, benefit };
+    return { profession: [...profession], work, setting, proficiency, benefit };
   }
 
   function hasCategory(job, key, value) {
     if (key === 'benefit') return job.benefits?.includes(value) ?? false;
-    if (key === 'work' && value === 'Part Time' && job.partTime) return true;
+    if (key === 'work' && job.nativeWork === value) return true;
     if (key === 'setting' && value === 'Other') {
       return !job.categories.some(name => name !== 'Other' && setting.includes(name));
     }
@@ -494,7 +497,9 @@
       add(body, 'p', [job.company, job.location || 'Location not specified'].filter(Boolean).join(' · '));
       const meta = [job.salary, job.employment, job.posted && `Posted ${job.posted}`].filter(Boolean);
       if (meta.length) add(body, 'p', meta.join(' · ')).className = 'ptc-meta';
-      for (const category of new Set([...job.categories, ...job.benefits])) {
+      const tags = new Set([...job.categories, ...job.benefits]);
+      if (job.nativeWork) tags.add(job.nativeWork);
+      for (const category of tags) {
         if (category !== 'New Grad' || job.benefits.includes(category)) add(body, 'span', category);
       }
       if (active.has(job.state)) add(body, 'span', 'Compact State').className = 'ptc-compact';

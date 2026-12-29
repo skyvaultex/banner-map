@@ -10,6 +10,25 @@
   color: var(--pcs-gold, #eab828);
 }
 
+/* JobBoardly renders the title outside the full-width map section. */
+#main-content .max-w-5xl:has(.ptc-map-jobboardly) > h1 {
+  margin: 0 auto;
+  padding: clamp(2rem, 5vw, 4rem) 1rem 0.875rem;
+  color: var(--pcs-navy, #17316c) !important;
+  font-size: clamp(1.875rem, 4vw, 2.5rem);
+  line-height: 1.2;
+  text-align: center;
+}
+
+#main-content .rich-text .ptc-map-jobboardly > .ptc-map-jobboardly__map-intro {
+  box-sizing: border-box;
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 0 1.25rem clamp(1.5rem, 4vw, 2.5rem);
+  line-height: 1.6;
+  text-align: center;
+}
+
 #section-78087 .ptc-tb-faq {
   background: #fff8e6;
 }

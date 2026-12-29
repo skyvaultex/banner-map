@@ -157,7 +157,7 @@ test('MA deep link filters by region, not matching letters elsewhere', () => {
   assert.deepEqual(results.map(job => job.location), locations.slice(0, 2));
 });
 test('URL round trip with multiple selections', () => {
-  const filters = { q: 'PT & rehab', profession: ['PT', 'PTA'], work: ['Per Diem'], setting: ['Home Health'], benefit: ['Student Loan Assistance', 'Sign-On Bonuses'], state: 'DC', compact: true, page: 3 };
+  const filters = { q: 'PT & rehab', profession: ['PT', 'PTA'], work: ['Per Diem'], setting: ['Home Health'], proficiency: ['Skilled'], benefit: ['Student Loan Assistance', 'Sign-On Bonuses'], state: 'DC', compact: true, page: 3 };
   assert.deepEqual(readFilters(writeFilters(base, filters), options), filters);
 });
 test('preserve other params and hash when clearing', () => assert.equal(writeFilters(`${base}?q=a&ref=ad&page=4#top`, readFilters(base, options)), `${base}?ref=ad#top`));
@@ -264,7 +264,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     if (url.href === `${origin}/`) return route.fulfill({ contentType: 'text/html', body: '<iframe width="1100" height="1000" src="https://banner.test/"></iframe>' });
     if (url.href === `${base}.json`) {
       calls++;
-      return route.fulfill({ status: calls === 1 ? 503 : 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: [{ ...row, highlighted: true }, ...Array(10).fill(row), { ...detailed, sticky: true, highlighted: true, description: { plain: 'Acute Care practice. New grads welcome.' } }, ptaRow] });
+      return route.fulfill({ status: calls === 1 ? 503 : 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: [{ ...row, highlighted: true, arrangement: 'fulltime', categories: [...row.categories, 'Contract', 'Skilled'] }, ...Array(10).fill(row), { ...detailed, sticky: true, highlighted: true, description: { plain: 'Acute Care practice. New grads welcome.' } }, ptaRow] });
     }
     if ([origin, apex].includes(url.origin) && route.request().isNavigationRequest() && url.pathname !== '/job-search-test-page.html') {
       const script = `<script defer src="${cdn}/jobboardly-job-search-loader.js"></script>`;
@@ -295,7 +295,10 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   assert.equal(await page.locator('.ptc-logo').first().innerText(), 'WC');
   assert.deepEqual(await page.locator('article.ptc-highlighted .ptc-placement').allTextContents(), ['Pinned', 'Promoted']);
   assert.equal(await page.locator('article').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 249, 230)');
-  assert.equal(await page.locator('.ptc-meta').innerText(), '$42.50–$55 hourly · Part-time · Posted Dec 13, 2026');
+  assert.deepEqual(await page.locator('.ptc-meta').allTextContents(), ['$42.50–$55 hourly · Part-time · Posted Dec 13, 2026', 'Full-time']);
+  for (const tag of ['Part Time', 'Full Time', 'Contract', 'Skilled']) {
+    assert.equal(await page.locator('article').getByText(tag, { exact: true }).count(), 1);
+  }
   assert.equal(await page.locator('.ptc-compact').count(), 10);
   for (const [selector, size] of [['article h3 a', '18px'], ['h2', '22px']]) {
     assert.equal(await page.locator(selector).first().evaluate(el => getComputedStyle(el).fontSize), size);
@@ -358,6 +361,8 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   for (const [selector, query] of [
     ['[data-filter-intent="travel"]', '?work=Travel'],
     ['[data-filter-intent="part-time"]', '?work=Part+Time'],
+    ['[data-filter-intent="full-time"]', '?work=Full+Time'],
+    ['[data-filter-intent="contract"]', '?work=Contract'],
     ['[data-filter-intent="new-grad"]', '?benefit=New+Grad'],
     ['[data-filter-intent="home-health"]', '?setting=Home+Health'],
     ['.us-map a[data-state="TX"]', '?state=TX'],
@@ -387,7 +392,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     await page.waitForURL(search + query);
     for (const refresh of [false, true]) {
       if (refresh) await page.reload();
-      const expected = ['?work=Part+Time', '?benefit=New+Grad'].includes(query) ? '1 job · Page 1 of 1' : query ? '12 jobs · Page 1 of 2' : '13 jobs · Page 1 of 2';
+      const expected = ['?work=Part+Time', '?work=Full+Time', '?work=Contract', '?benefit=New+Grad'].includes(query) ? '1 job · Page 1 of 1' : query ? '12 jobs · Page 1 of 2' : '13 jobs · Page 1 of 2';
       await page.getByText(expected).waitFor();
       assert.equal(page.url(), search + query);
       if (query === '?state=TX') assert.equal(await page.locator('select').inputValue(), 'TX');
@@ -456,7 +461,7 @@ test('part-time and benefit search combine with existing facets without changing
   assert.ok(matches(job, { ...filters, benefit: ['Student Loan Assistance', 'Relocation Assistance'] }));
   assert.ok(!matches(normalize({ ...row, title: 'Not part time', arrangement: 'fulltime' }), { work: ['Part Time'] }));
   assert.ok(matches(normalize({ ...row, categories: [{name:'Part-Time'}] }), { work: ['Part Time'] }));
-  assert.ok(options.work.includes('Permanent') && options.work.includes('Temp to Perm'));
+  assert.ok(options.work.includes('Permanent') && !options.work.includes('Temp to Perm'));
 });
 
 test('native benefits union with cached detections only under Other Considerations', () => {
@@ -494,4 +499,14 @@ test('New Grad combines with state and work while respecting eligibility conflic
   assert.ok(matches(normalize(tagged), filters));
   assert.ok(!matches(normalize({ ...tagged, benefits: [] }), filters));
   assert.ok(!matches(normalize({ ...tagged, description: { plain: 'Prior experience is required.' } }), filters));
+});
+
+test('assigned facets coexist with native work and do not imply a practice setting', () => {
+  const job = normalize({ ...row, arrangement: 'contract', categories: ['Full-Time', 'Skilled', 'Temp to Perm'] });
+  for (const value of ['Full Time', 'Contract']) assert.ok(matches(job, { work: [value] }));
+  assert.ok(matches(job, { proficiency: ['Skilled'], setting: ['Other'] }));
+  assert.ok(job.categories.includes('Temp to Perm'));
+  assert.deepEqual(readFilters(base + '?work=Temp+to+Perm', options).work, []);
+  const nursing = normalize({ ...row, categories: ['Skilled Nursing'], description: { plain: 'Skilled therapist' } });
+  assert.ok(!matches(nursing, { proficiency: ['Skilled'] }));
 });

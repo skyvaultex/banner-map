@@ -133,6 +133,192 @@
     }
   }
 
+  // Verified US Region IDs from this board's /places lookup. The native
+  // location picker serializes these as Region-<id>, not state abbreviations.
+  const alertStates = {
+    Alabama: 3634,
+    Alaska: 3664,
+    Arizona: 3655,
+    Arkansas: 3618,
+    California: 3650,
+    Colorado: 3651,
+    Connecticut: 3635,
+    Delaware: 3620,
+    "District of Columbia": 3619,
+    Florida: 3621,
+    Georgia: 3622,
+    Hawaii: 3663,
+    Idaho: 3656,
+    Illinois: 3637,
+    Indiana: 3638,
+    Iowa: 3636,
+    Kansas: 3623,
+    Kentucky: 3665,
+    Louisiana: 3624,
+    Maine: 3639,
+    Maryland: 3625,
+    Massachusetts: 3666,
+    Michigan: 3640,
+    Minnesota: 3641,
+    Mississippi: 3627,
+    Missouri: 3626,
+    Montana: 3657,
+    Nebraska: 3642,
+    Nevada: 3653,
+    "New Hampshire": 3643,
+    "New Jersey": 3644,
+    "New Mexico": 3652,
+    "New York": 3645,
+    "North Carolina": 3628,
+    "North Dakota": 3658,
+    Ohio: 3646,
+    Oklahoma: 3629,
+    Oregon: 3659,
+    Pennsylvania: 3667,
+    "Rhode Island": 3647,
+    "South Carolina": 3630,
+    "South Dakota": 3660,
+    Tennessee: 3631,
+    Texas: 3632,
+    Utah: 3654,
+    Vermont: 3648,
+    Virginia: 3668,
+    Washington: 3661,
+    "West Virginia": 3633,
+    Wisconsin: 3649,
+    Wyoming: 3662,
+  };
+  const alertCategories = [
+    "19859",
+    "19860",
+    "19895",
+    "19896",
+    "19898",
+    "19899",
+    "19900",
+    "19901",
+    "19902",
+    "19903",
+    "19949",
+    "19950",
+    "19951",
+    ...nativeBenefits.keys(),
+  ];
+  const alertTypes = ["20266", "20267", "20268"];
+  const placeName = "subscriber[preferred_place_ids][]";
+
+  function updateAlertCount(group) {
+    const count = group.querySelectorAll("input:checked").length;
+    group.querySelector("summary span").textContent = count
+      ? ` (${count})`
+      : " (Any)";
+  }
+
+  function enhanceAlerts() {
+    if (location.pathname !== "/") return;
+    const form = document.querySelector(
+      '#section-78084 form[data-controller~="subscribers"]',
+    );
+    if (!form || form.action !== location.origin + "/subscribers") return;
+    const options = form.querySelector('[data-subscribers-target="options"]');
+    const places = options?.querySelector(
+      '[data-controller="place-multi-select"]',
+    );
+    const row = places?.parentElement;
+    if (
+      !row ||
+      row.children.length !== 3 ||
+      !places.querySelector('[data-place-multi-select-target="hiddenInputs"]')
+    )
+      return;
+    const frequency = options.querySelector(
+      'input[name="subscriber[receives_summary_frequency]"]',
+    );
+    if (!frequency || frequency.value !== "weekly" || row.contains(frequency))
+      return;
+
+    const filters = document.createElement("div");
+    filters.className = "ptc-alerts";
+    function addGroup(title, name, choices) {
+      const group = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.append(title, document.createElement("span"));
+      const list = document.createElement("div");
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.textContent = "Clear selection";
+      clear.disabled = frequency.disabled;
+      list.append(clear);
+      for (const [text, value, checked] of choices) {
+        const label = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.name = name;
+        box.value = value;
+        box.defaultChecked = checked;
+        box.disabled = frequency.disabled;
+        label.append(box, text);
+        list.append(label);
+      }
+      group.append(summary, list);
+      updateAlertCount(group);
+      filters.append(group);
+    }
+
+    // Replace both checklists and their hidden mirrors atomically. Leaving
+    // either mirror in the form would silently submit deselected defaults.
+    for (const [title, key, ids] of [
+      ["Categories", "category", alertCategories],
+      ["Job types", "arrangement", alertTypes],
+    ]) {
+      const name = `subscriber[preferred_${key}_ids][]`;
+      const choices = [];
+      for (const id of ids) {
+        const box = row.querySelector(
+          `input[type="checkbox"][name="${name}"][value="${id}"]`,
+        );
+        const text = box?.closest("label")?.textContent.trim();
+        if (!text) return;
+        choices.push([text, id, box.checked]);
+      }
+      addGroup(title, name, choices);
+    }
+    const selected = new Set(
+      [...places.querySelectorAll(`input[name="${placeName}"]`)].map(
+        (input) => input.value,
+      ),
+    );
+    const states = Object.entries(alertStates).map(([name, id]) => [
+      name,
+      `Region-${id}`,
+      selected.delete(`Region-${id}`),
+    ]);
+    if (selected.size) return; // Preserve existing city or international selections.
+    addGroup("States", placeName, states);
+    if (!document.getElementById("ptc-alert-styles")) {
+      const link = document.createElement("link");
+      link.id = "ptc-alert-styles";
+      link.rel = "stylesheet";
+      link.href = bannerOrigin + "/homepage-alerts.css";
+      link.dataset.turboPermanent = "";
+      document.head.append(link);
+    }
+    row.replaceWith(filters);
+  }
+
+  document.addEventListener("change", (event) => {
+    const group = event.target.closest?.("#section-78084 .ptc-alerts details");
+    if (group) updateAlertCount(group);
+  });
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("#section-78084 .ptc-alerts button");
+    if (!button) return;
+    const group = button.closest("details");
+    for (const box of group.querySelectorAll("input")) box.checked = false;
+    updateAlertCount(group);
+  });
+
   const scheduleRefresh = () => {
     if (refreshPending) {
       return;
@@ -146,6 +332,7 @@
       fixHeader();
       fixStateSearch();
       fixSearchLinks();
+      enhanceAlerts();
       for (const link of document.querySelectorAll('a[href*="category_id"]')) {
         if (!(link instanceof HTMLAnchorElement)) continue;
         const destination = benefitDestination(link.href);
