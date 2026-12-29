@@ -118,11 +118,57 @@ for (const live of [false, true]) {
       }, script);
       await filters.locator("summary").last().click();
       await filters.locator('input[value="Region-3632"]').uncheck();
-      assert.match(
-        await filters.locator("summary").last().textContent(),
-        /\(1\)/,
-      );
+      assert.equal(await filters.locator("summary").last().textContent(), "States: California");
       assert.equal(await page.locator("#ptc-alert-styles").count(), 1);
+      // Independent fixtures from the board's verified /places results.
+      const regions = {
+        AL: 3634, AK: 3664, AZ: 3655, AR: 3618, CA: 3650, CO: 3651,
+        CT: 3635, DE: 3620, DC: 3619, FL: 3621, GA: 3622, HI: 3663,
+        ID: 3656, IL: 3637, IN: 3638, IA: 3636, KS: 3623, KY: 3665,
+        LA: 3624, ME: 3639, MD: 3625, MA: 3666, MI: 3640, MN: 3641,
+        MS: 3627, MO: 3626, MT: 3657, NE: 3642, NV: 3653, NH: 3643,
+        NJ: 3644, NM: 3652, NY: 3645, NC: 3628, ND: 3658, OH: 3646,
+        OK: 3629, OR: 3659, PA: 3667, RI: 3647, SC: 3630, SD: 3660,
+        TN: 3631, TX: 3632, UT: 3654, VT: 3648, VA: 3668, WA: 3661,
+        WV: 3633, WI: 3649, WY: 3662,
+      };
+      for (const [code, id] of Object.entries({ ...regions, ZZ: null })) {
+        await page.evaluate(({ code }) => {
+          history.replaceState(null, "", "/s/guide");
+          document.body.innerHTML = `<article class="pcs-state-page" data-state="${code}"><section class="native-jobs-intro" id="${code.toLowerCase()}-jobs"></section></article>`;
+          document.dispatchEvent(new Event("turbo:load"));
+        }, { code });
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        const card = page.locator(".ptc-state-alert");
+        assert.equal(await card.count(), Number(!!id));
+        if (id) {
+          assert.equal(await card.locator("h2").textContent(), `Never Miss New PT or PTA Jobs In ${code}`);
+          assert.equal(await card.locator("p").textContent(), "Sign up for job alerts straight to your inbox.");
+          assert.equal(await card.locator("a").getAttribute("href"), `/?alert_state=${code}#section-78084`);
+        }
+        await page.evaluate(({ code, fixture }) => {
+          history.replaceState(null, "", "/?alert_state=" + code + "#section-78084");
+          document.body.innerHTML = fixture;
+          document.dispatchEvent(new Event("turbo:load"));
+        }, { code, fixture });
+        await filters.waitFor();
+        assert.deepEqual((await values())[2], id ? [`Region-${id}`] : []);
+      }
+      await page.evaluate((html) => {
+        history.replaceState(null, "", "/?alert_state=TX#section-78084");
+        document.body.innerHTML = html;
+      }, fixture);
+      await filters.waitFor();
+      await filters.locator("summary").last().click();
+      await filters.locator("button").last().click();
+      await page.evaluate(() => document.dispatchEvent(new Event("turbo:load")));
+      assert.deepEqual((await values())[2], []);
+      await page.evaluate((html) => {
+        history.replaceState(null, "", "/?alert_state=TX#section-78084");
+        document.body.innerHTML = html;
+      }, fixture.replace('hiddenInputs">', 'hiddenInputs"><input type="hidden" name="subscriber[preferred_place_ids][]" value="Region-3650">'));
+      await filters.waitFor();
+      assert.deepEqual((await values())[2], ["Region-3650"]);
       for (const html of [
         fixture.replace("19859", "99999"),
         fixture.replace(

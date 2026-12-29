@@ -50,15 +50,20 @@ test('global module survives repeat imports and Turbo navigation', { skip: !proc
     document.querySelector(s).style.getPropertyValue(['top', 'text-wrap', 'width', 'display'][i]))), ['110px', 'balance', '100%', 'none']);
   assert.equal(await page.locator('a.signup[href="/session/new"]').count(), 2);
   const dropdowns = page.locator('.ptc-jobs-dropdown');
-  const destinations = ['/custom-job-search', '/custom-job-search?profession=PT', '/custom-job-search?profession=PTA'];
+  const destinations = ['/custom-job-search', '/custom-job-search?profession=PT', '/custom-job-search?profession=PTA', '/#section-78084'];
   for (const i of [0, 1]) {
     const dropdown = dropdowns.nth(i);
     assert.deepEqual(await dropdown.locator('a').evaluateAll(nodes => nodes.map(a => a.getAttribute('href'))), destinations);
+    assert.equal(await dropdown.locator('a').last().textContent(), 'Job Alerts');
     await dropdown.locator('summary').click();
     await dropdown.locator('a').first().focus();
     await page.keyboard.press('Escape');
     assert.equal(await dropdown.evaluate(d => !d.open && d.querySelector('summary') === document.activeElement), true);
   }
+  await dropdowns.first().locator('summary').click();
+  await dropdowns.first().locator('a').last().click();
+  assert.equal(new URL(page.url()).hash, '#section-78084');
+  assert.equal(await page.locator('.ptc-jobs-dropdown[open]').count(), 0);
   await dropdowns.first().locator('summary').click();
   await page.evaluate(() => document.dispatchEvent(new Event('turbo:before-cache')));
   assert.equal(await page.locator('details[open]').count(), 0);
@@ -158,7 +163,7 @@ test('state resource links recover the guide state without changing Compact-only
   await page.addScriptTag({ content: source });
   await page.waitForSelector('a[href="/custom-job-search?state=DC"]', { timeout: 3000 });
   assert.deepEqual(await page.locator('a').evaluateAll(nodes => nodes.map(n => n.getAttribute('href'))),
-    ['/custom-job-search?state=DC&compact=1', '/faq', '/custom-job-search?state=DC']);
+    ['/custom-job-search?state=DC&compact=1', '/faq', '/custom-job-search?state=DC', '/?alert_state=DC#section-78084']);
   assert.equal(await page.locator('input').inputValue(), 'Refine your job search');
 });
 

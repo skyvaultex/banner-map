@@ -97,8 +97,22 @@
 
   function fixStateSearch() {
     const guide = document.querySelector('.pcs-state-page[data-state]');
-    const state = guide?.querySelector('.native-jobs-intro[id]')?.id.match(/^([a-z]{2})-jobs$/i)?.[1].toUpperCase();
+    const intro = guide?.querySelector('.native-jobs-intro[id]');
+    const state = intro?.id.match(/^([a-z]{2})-jobs$/i)?.[1].toUpperCase();
     if (state) {
+      if (alertStates.has(state) && !guide.querySelector('.ptc-state-alert')) {
+        const section = document.createElement('section');
+        section.className = 'ptc-state-alert';
+        const heading = document.createElement('h2');
+        heading.textContent = `Never Miss New PT or PTA Jobs In ${state}`;
+        const description = document.createElement('p');
+        description.textContent = 'Sign up for job alerts straight to your inbox.';
+        const link = document.createElement('a');
+        link.href = `/?alert_state=${state}#section-78084`;
+        link.textContent = `Get ${state} Job Alerts`;
+        section.append(heading, description, link);
+        intro.before(section);
+      }
       // Resource cards are CMS content. Keep the separate Compact-only CTA intact.
       const destination = `/custom-job-search?state=${state}`;
       for (const link of guide.querySelectorAll('.resource-links a[href]')) {
@@ -135,59 +149,59 @@
 
   // Verified US Region IDs from this board's /places lookup. The native
   // location picker serializes these as Region-<id>, not state abbreviations.
-  const alertStates = {
-    Alabama: 3634,
-    Alaska: 3664,
-    Arizona: 3655,
-    Arkansas: 3618,
-    California: 3650,
-    Colorado: 3651,
-    Connecticut: 3635,
-    Delaware: 3620,
-    "District of Columbia": 3619,
-    Florida: 3621,
-    Georgia: 3622,
-    Hawaii: 3663,
-    Idaho: 3656,
-    Illinois: 3637,
-    Indiana: 3638,
-    Iowa: 3636,
-    Kansas: 3623,
-    Kentucky: 3665,
-    Louisiana: 3624,
-    Maine: 3639,
-    Maryland: 3625,
-    Massachusetts: 3666,
-    Michigan: 3640,
-    Minnesota: 3641,
-    Mississippi: 3627,
-    Missouri: 3626,
-    Montana: 3657,
-    Nebraska: 3642,
-    Nevada: 3653,
-    "New Hampshire": 3643,
-    "New Jersey": 3644,
-    "New Mexico": 3652,
-    "New York": 3645,
-    "North Carolina": 3628,
-    "North Dakota": 3658,
-    Ohio: 3646,
-    Oklahoma: 3629,
-    Oregon: 3659,
-    Pennsylvania: 3667,
-    "Rhode Island": 3647,
-    "South Carolina": 3630,
-    "South Dakota": 3660,
-    Tennessee: 3631,
-    Texas: 3632,
-    Utah: 3654,
-    Vermont: 3648,
-    Virginia: 3668,
-    Washington: 3661,
-    "West Virginia": 3633,
-    Wisconsin: 3649,
-    Wyoming: 3662,
-  };
+  const alertStates = new Map([
+    ['AL', { name: 'Alabama', value: 'Region-3634' }],
+    ['AK', { name: 'Alaska', value: 'Region-3664' }],
+    ['AZ', { name: 'Arizona', value: 'Region-3655' }],
+    ['AR', { name: 'Arkansas', value: 'Region-3618' }],
+    ['CA', { name: 'California', value: 'Region-3650' }],
+    ['CO', { name: 'Colorado', value: 'Region-3651' }],
+    ['CT', { name: 'Connecticut', value: 'Region-3635' }],
+    ['DE', { name: 'Delaware', value: 'Region-3620' }],
+    ['DC', { name: 'District of Columbia', value: 'Region-3619' }],
+    ['FL', { name: 'Florida', value: 'Region-3621' }],
+    ['GA', { name: 'Georgia', value: 'Region-3622' }],
+    ['HI', { name: 'Hawaii', value: 'Region-3663' }],
+    ['ID', { name: 'Idaho', value: 'Region-3656' }],
+    ['IL', { name: 'Illinois', value: 'Region-3637' }],
+    ['IN', { name: 'Indiana', value: 'Region-3638' }],
+    ['IA', { name: 'Iowa', value: 'Region-3636' }],
+    ['KS', { name: 'Kansas', value: 'Region-3623' }],
+    ['KY', { name: 'Kentucky', value: 'Region-3665' }],
+    ['LA', { name: 'Louisiana', value: 'Region-3624' }],
+    ['ME', { name: 'Maine', value: 'Region-3639' }],
+    ['MD', { name: 'Maryland', value: 'Region-3625' }],
+    ['MA', { name: 'Massachusetts', value: 'Region-3666' }],
+    ['MI', { name: 'Michigan', value: 'Region-3640' }],
+    ['MN', { name: 'Minnesota', value: 'Region-3641' }],
+    ['MS', { name: 'Mississippi', value: 'Region-3627' }],
+    ['MO', { name: 'Missouri', value: 'Region-3626' }],
+    ['MT', { name: 'Montana', value: 'Region-3657' }],
+    ['NE', { name: 'Nebraska', value: 'Region-3642' }],
+    ['NV', { name: 'Nevada', value: 'Region-3653' }],
+    ['NH', { name: 'New Hampshire', value: 'Region-3643' }],
+    ['NJ', { name: 'New Jersey', value: 'Region-3644' }],
+    ['NM', { name: 'New Mexico', value: 'Region-3652' }],
+    ['NY', { name: 'New York', value: 'Region-3645' }],
+    ['NC', { name: 'North Carolina', value: 'Region-3628' }],
+    ['ND', { name: 'North Dakota', value: 'Region-3658' }],
+    ['OH', { name: 'Ohio', value: 'Region-3646' }],
+    ['OK', { name: 'Oklahoma', value: 'Region-3629' }],
+    ['OR', { name: 'Oregon', value: 'Region-3659' }],
+    ['PA', { name: 'Pennsylvania', value: 'Region-3667' }],
+    ['RI', { name: 'Rhode Island', value: 'Region-3647' }],
+    ['SC', { name: 'South Carolina', value: 'Region-3630' }],
+    ['SD', { name: 'South Dakota', value: 'Region-3660' }],
+    ['TN', { name: 'Tennessee', value: 'Region-3631' }],
+    ['TX', { name: 'Texas', value: 'Region-3632' }],
+    ['UT', { name: 'Utah', value: 'Region-3654' }],
+    ['VT', { name: 'Vermont', value: 'Region-3648' }],
+    ['VA', { name: 'Virginia', value: 'Region-3668' }],
+    ['WA', { name: 'Washington', value: 'Region-3661' }],
+    ['WV', { name: 'West Virginia', value: 'Region-3633' }],
+    ['WI', { name: 'Wisconsin', value: 'Region-3649' }],
+    ['WY', { name: 'Wyoming', value: 'Region-3662' }],
+  ]);
   const alertCategories = [
     "19859",
     "19860",
@@ -208,7 +222,12 @@
   const placeName = "subscriber[preferred_place_ids][]";
 
   function updateAlertCount(group) {
-    const count = group.querySelectorAll("input:checked").length;
+    const checked = group.querySelectorAll("input:checked");
+    const count = checked.length;
+    if (count === 1 && checked[0].name === placeName) {
+      group.querySelector("summary span").textContent = ': ' + checked[0].closest('label').textContent;
+      return;
+    }
     group.querySelector("summary span").textContent = count
       ? ` (${count})`
       : " (Any)";
@@ -288,10 +307,13 @@
         (input) => input.value,
       ),
     );
-    const states = Object.entries(alertStates).map(([name, id]) => [
-      name,
-      `Region-${id}`,
-      selected.delete(`Region-${id}`),
+    // Seed only a fresh form. Never override a native preference or reapply
+    // on a validation response after the visitor cleared the state.
+    const requested = new URLSearchParams(location.search).get('alert_state');
+    const preset = !selected.size && !form.closest('turbo-frame[complete]')
+      ? alertStates.get(requested) : null;
+    const states = Array.from(alertStates.values(), ({ name, value }) => [
+      name, value, selected.delete(value) || value === preset?.value,
     ]);
     if (selected.size) return; // Preserve existing city or international selections.
     addGroup("States", placeName, states);
@@ -400,7 +422,8 @@
   const destinations = [
     ['All Jobs', '/custom-job-search'],
     ['Physical Therapist (PT)', '/custom-job-search?profession=PT'],
-    ['Physical Therapist Assistant (PTA)', '/custom-job-search?profession=PTA']
+    ['Physical Therapist Assistant (PTA)', '/custom-job-search?profession=PTA'],
+    ['Job Alerts', '/#section-78084']
   ];
 
   function addDropdown(container, mobile) {
@@ -465,6 +488,14 @@
     });
   }
   function closeDropdowns(event) {
+    // A same-page anchor doesn't unload the header, so close the native mobile overlay too.
+    const alertLink = event.target.closest?.('.ptc-jobs-dropdown a[href="/#section-78084"]');
+    if (alertLink) {
+      alertLink.closest('details').open = false;
+      if (alertLink.closest('#mobile-menu')?.offsetHeight) {
+        alertLink.closest('header')?.querySelector('button[aria-controls="mobile-menu"]')?.click();
+      }
+    }
     document.querySelectorAll('.ptc-jobs-dropdown[open]').forEach(dropdown => {
       if (event.type !== 'click' || !dropdown.contains(event.target)) dropdown.open = false;
     });

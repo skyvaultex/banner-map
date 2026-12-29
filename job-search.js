@@ -8,15 +8,14 @@
   const states = new Map(codes.map((code, i) => [code, names[i]]));
   const text = value => typeof value === 'string' ? value.trim() : '';
   const lower = value => text(value).toLowerCase();
-  const groups = { profession: 'Profession', work: 'Work arrangement', setting: 'Practice setting', proficiency: 'Proficiency', benefit: 'Other Considerations' };
+  const groups = { profession: 'Profession', work: 'Work arrangement', setting: 'Practice setting', benefit: 'Other Considerations' };
   const benefit = ['Student Loan Assistance', 'Relocation Assistance', 'Sign-On Bonuses', 'New Grad'];
   const legacyLoan = 'Student Loan Forgiveness';
-  const work = ['Travel', 'Per Diem', 'Full Time', 'Part Time', 'Contract', 'Permanent'];
+  const work = ['Travel', 'Per Diem', 'Full Time', 'Part Time', 'Contract', 'Permanent', 'Skilled'];
   const nativeWork = new Map([['fulltime', 'Full Time'], ['parttime', 'Part Time'], ['contract', 'Contract']]);
-  const proficiency = ['Skilled'];
   const setting = ['Skilled Nursing', 'Acute Care', 'Home Health', 'Outpatient', 'Rehab',
     'Inpatient', 'Senior Living', 'School-Based', 'Other'];
-  const aliases = new Map([...work, ...setting, ...proficiency, ...benefit, 'PT', 'PTA'].map(name => [lower(name).replace(/-/g, ' '), name]));
+  const aliases = new Map([...work, ...setting, ...benefit, 'PT', 'PTA'].map(name => [lower(name).replace(/-/g, ' '), name]));
   for (const [key, label] of nativeWork) aliases.set(key, label);
   aliases.set(lower(legacyLoan), 'Student Loan Assistance');
   for (const [name, code] of [['Physical Therapist', 'PT'], ['Physical Therapist Assistant', 'PTA']]) {
@@ -123,7 +122,7 @@
       if (benefit.includes(name)) continue;
       if (/\b(therapist|therapist assistant|pathologist|audiologist|nurse|physician|technician|trainer|psychologist|dietitian|chiropractor)( \([a-z]+\))?$|^(OT|OTA|COTA|SLP|RN)$/i.test(name)) profession.add(name);
     }
-    return { profession: [...profession], work, setting, proficiency, benefit };
+    return { profession: [...profession], work, setting, benefit };
   }
 
   function hasCategory(job, key, value) {
@@ -177,6 +176,7 @@
     const state = p.get('state');
     const filters = { q: text(p.get('q')), state: states.has(state) ? state : '', compact: p.get('compact') === '1', page: Number(p.get('page')) || 1 };
     // Accept old shared links, but emit only the current filter name.
+    if (p.has('proficiency', 'Skilled')) p.append('work', 'Skilled');
     if (p.getAll('benefit').includes(legacyLoan)) p.append('benefit', 'Student Loan Assistance');
     if (p.getAll('setting').includes('Unspecified')) p.append('setting', 'Other');
     for (const key of Object.keys(groups)) filters[key] = options[key].filter(value => p.getAll(key).includes(value));
@@ -185,6 +185,7 @@
 
   function writeFilters(href, filters) {
     const url = new URL(href);
+    url.searchParams.delete('proficiency');
     for (const [key, value] of Object.entries(filters)) {
       url.searchParams.delete(key);
       if (!value || (key === 'page' && value === 1)) continue;
@@ -304,14 +305,14 @@
   }
 
   const browse = find('.ptc-native');
-  function updateBrowseLink(state) {
+  function updateBrowseLink(state, destination = '/custom-job-search') {
     // Clear narrower filters without dropping the state. Retain the native fallback on failure.
-    browse.href = state ? `/custom-job-search?state=${state}` : native;
+    browse.href = state ? `/custom-job-search?state=${state}` : destination;
     browse.textContent = state ? `Browse all jobs in ${states.get(state)}` : 'Browse all jobs on PTCompactStates.com';
   }
 
   function unavailable() {
-    updateBrowseLink();
+    updateBrowseLink('', native);
     clearTimeout(placementTimer);
     generation++;
     jobs = snapshot = null;

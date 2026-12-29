@@ -157,7 +157,7 @@ test('MA deep link filters by region, not matching letters elsewhere', () => {
   assert.deepEqual(results.map(job => job.location), locations.slice(0, 2));
 });
 test('URL round trip with multiple selections', () => {
-  const filters = { q: 'PT & rehab', profession: ['PT', 'PTA'], work: ['Per Diem'], setting: ['Home Health'], proficiency: ['Skilled'], benefit: ['Student Loan Assistance', 'Sign-On Bonuses'], state: 'DC', compact: true, page: 3 };
+  const filters = { q: 'PT & rehab', profession: ['PT', 'PTA'], work: ['Per Diem', 'Skilled'], setting: ['Home Health'], benefit: ['Student Loan Assistance', 'Sign-On Bonuses'], state: 'DC', compact: true, page: 3 };
   assert.deepEqual(readFilters(writeFilters(base, filters), options), filters);
 });
 test('preserve other params and hash when clearing', () => assert.equal(writeFilters(`${base}?q=a&ref=ad&page=4#top`, readFilters(base, options)), `${base}?ref=ad#top`));
@@ -279,6 +279,8 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
     assert.equal(assets, 0);
   }
   await page.goto(`${origin}/custom-job-search`);
+  await page.getByText('Retry').waitFor();
+  assert.equal(await page.locator('.ptc-native').getAttribute('href'), base);
   await page.getByText('Retry').click();
   await page.getByText('13 jobs · Page 1 of 2').waitFor();
   assert.equal(assets, 2);
@@ -302,6 +304,12 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   assert.equal(await page.locator('.ptc-compact').count(), 10);
   for (const [selector, size] of [['article h3 a', '18px'], ['h2', '22px']]) {
     assert.equal(await page.locator(selector).first().evaluate(el => getComputedStyle(el).fontSize), size);
+  }
+  assert.equal(await page.locator('legend', { hasText: 'Proficiency' }).count(), 0);
+  for (const [label, group] of [['Skilled', 'Work arrangement'], ['Skilled Nursing', 'Practice setting']]) {
+    const box = page.locator(`input[value="${label}"]`);
+    assert.equal(await box.evaluate(el => el.closest('fieldset').querySelector('legend').textContent), group);
+    assert.equal(await box.getAttribute('type'), 'checkbox');
   }
   assert.ok(await page.getByLabel('Permanent (0)').isDisabled());
   assert.ok(await page.getByLabel('Other (1)').isEnabled());
@@ -411,8 +419,18 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   assert.equal(await page.locator('select').inputValue(), 'TX');
   assert.equal(await page.locator('.ptc-native').getAttribute('href'), '/custom-job-search?state=TX');
   await page.getByText('Clear all').click();
-  assert.equal(await page.locator('.ptc-native').getAttribute('href'), base);
+  assert.equal(await page.locator('.ptc-native').getAttribute('href'), '/custom-job-search');
   assert.equal(page.url(), search);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const state of ['', '?state=TX']) {
+      await page.goto(search + (state ? state + '&' : '?') + 'work=Travel&page=2');
+      await page.getByText('12 jobs · Page 2 of 2').waitFor();
+      await page.locator('.ptc-native').click();
+      await page.waitForURL(search + state);
+      await page.getByText(state ? '12 jobs · Page 1 of 2' : '13 jobs · Page 1 of 2').waitFor();
+    }
+  }
   await page.route(`${base}.json`, route => route.fulfill({ json: [...Array(201).fill(row), ptaRow] }));
   await page.goto(search + '?ref=ad&state=TX&work=Travel&page=10#jobs');
   await page.getByText('201 jobs · Page 10 of 21').waitFor();
@@ -446,7 +464,7 @@ test('responsive UI, loader isolation, accessibility, retry and browser history'
   await page.getByRole('searchbox').fill('no matches');
   await page.getByRole('searchbox').press('Enter');
   await page.getByText('No matching jobs').waitFor();
-  assert.equal(await page.locator('.ptc-native').getAttribute('href'), base);
+  assert.equal(await page.locator('.ptc-native').getAttribute('href'), '/custom-job-search');
   assert.equal(await page.locator('.ptc-native').innerText(), 'Browse all jobs on PTCompactStates.com');
 });
 
@@ -504,9 +522,26 @@ test('New Grad combines with state and work while respecting eligibility conflic
 test('assigned facets coexist with native work and do not imply a practice setting', () => {
   const job = normalize({ ...row, arrangement: 'contract', categories: ['Full-Time', 'Skilled', 'Temp to Perm'] });
   for (const value of ['Full Time', 'Contract']) assert.ok(matches(job, { work: [value] }));
-  assert.ok(matches(job, { proficiency: ['Skilled'], setting: ['Other'] }));
+  assert.ok(matches(job, { work: ['Skilled'], setting: ['Other'] }));
   assert.ok(job.categories.includes('Temp to Perm'));
   assert.deepEqual(readFilters(base + '?work=Temp+to+Perm', options).work, []);
   const nursing = normalize({ ...row, categories: ['Skilled Nursing'], description: { plain: 'Skilled therapist' } });
-  assert.ok(!matches(nursing, { proficiency: ['Skilled'] }));
+  assert.ok(!matches(nursing, { work: ['Skilled'] }));
+});
+
+test('Skilled coexists with each work arrangement and Skilled Nursing', () => {
+  for (const value of ['Full Time', 'Part Time', 'Contract', 'Travel', 'Per Diem', 'Permanent']) {
+    const job = normalize({ ...row, categories: [value, 'Skilled', 'Skilled Nursing'] });
+    assert.ok(matches(job, { work: [value] }));
+    assert.ok(matches(job, { work: ['Skilled'], setting: ['Skilled Nursing'] }));
+    assert.deepEqual(readFilters(writeFilters(base, { work: [value, 'Skilled'] }), options).work, [value, 'Skilled']);
+  }
+});
+
+test('old Skilled links migrate to work once and stay cleared', () => {
+  const url = base + '?proficiency=Skilled&work=Travel&ref=shared';
+  const filters = readFilters(url, options);
+  assert.deepEqual(filters.work, ['Travel', 'Skilled']);
+  assert.equal(writeFilters(url, filters), base + '?ref=shared&work=Travel&work=Skilled');
+  assert.deepEqual(readFilters(writeFilters(url, { ...filters, work: [] }), options).work, []);
 });

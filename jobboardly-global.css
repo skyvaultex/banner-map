@@ -34,3 +34,26 @@
 #section-78087 .ptc-tb-faq {
   background: #fff8e6;
 }
+
+.pcs-state-page .ptc-state-alert {
+  margin: 2rem 0;
+  padding: clamp(1.25rem, 4vw, 2.25rem);
+  background: #17316c;
+  border-radius: 1rem;
+  text-align: center;
+}
+
+#main-content .pcs-state-page .ptc-state-alert h2,
+#main-content .pcs-state-page .ptc-state-alert p {
+  color: #fff;
+  margin: 0 0 1rem;
+}
+
+#main-content .pcs-state-page .ptc-state-alert a {
+  display: inline-block;
+  padding: .75rem 1.25rem;
+  background: #f0c14b;
+  color: #17316c;
+  border-radius: .5rem;
+  font-weight: 700;
+}
