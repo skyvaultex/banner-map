@@ -14,7 +14,8 @@
 #main-content .max-w-5xl:has(.ptc-map-jobboardly) > h1 {
   margin: 0 auto;
   padding: clamp(2rem, 5vw, 4rem) 1rem 0.875rem;
-  color: var(--pcs-navy, #17316c) !important;
+  background: #17316c;
+  color: #fff !important;
   font-size: clamp(1.875rem, 4vw, 2.5rem);
   line-height: 1.2;
   text-align: center;
@@ -22,9 +23,10 @@
 
 #main-content .rich-text .ptc-map-jobboardly > .ptc-map-jobboardly__map-intro {
   box-sizing: border-box;
-  max-width: 48rem;
+  background: #17316c;
+  color: #dce5f5 !important;
   margin: 0 auto;
-  padding: 0 1.25rem clamp(1.5rem, 4vw, 2.5rem);
+  padding: 0 max(1.25rem, 50% - 22.75rem) clamp(1.5rem, 4vw, 2.5rem);
   line-height: 1.6;
   text-align: center;
 }
