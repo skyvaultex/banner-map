@@ -5,6 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { createClient, isId, PaginationDrift } from './client.mjs';
 import { applyRow, catalog, sync } from './sync.mjs';
 
+import { specialtyMetrics } from './skilled-review.mjs';
 import { signalSearchRefresh } from './search-refresh.mjs';
 
 const limit = 100;
@@ -51,7 +52,7 @@ export async function prepare(client, cursor, full = false) {
   const deferred = proposed - targets.length;
   return {
     metrics: { inventory: scan.total ?? retrieved, retrieved, processed, proposed, skipped: unchanged + excluded,
-      ambiguous: manualReview, deferred, updated: 0, failed: 0 },
+      ambiguous: manualReview, deferred, updated: 0, failed: 0, ...(full ? specialtyMetrics(report) : {}) },
     next: deferred ? cursor : scan.next,
     targets
   };

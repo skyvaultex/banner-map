@@ -236,3 +236,48 @@ test('Actions steps require a persisted backup, bind its digest, and emit only c
   assert.match(ok.stdout, /updated: 1/);
   assert.doesNotMatch(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8') + ok.stdout, /222333444|Therapist|test-key-only/);
 });
+
+
+test('scheduled AMN import is additive, verified, rollback-ready and idempotent', async () => {
+  const { client, records, writes } = board(2);
+  const id = name => categories.find(c => c.name === name).id;
+  const existing = ['Physical Therapist (PT)', 'Travel'];
+  for (const n of [1, 2]) records.set(n, { ...listing(n), title: 'PT', categories: existing,
+    category_ids: existing.map(id), url: `https://www.ptcompactstates.com/jobs/pt-${n}0000000`,
+    plain_description: 'New graduates welcome. PT position available in our sub-acute/skilled nursing rehab department.' });
+  const batch = await prepare(client, 3, true);
+  assert.deepEqual(writes, []);
+  assert.equal(batch.metrics.skilledId, id('Skilled'));
+  assert.equal(batch.metrics.nursingId, id('Skilled Nursing'));
+  assert.equal(batch.metrics.skilledAdded, 2);
+  assert.equal(batch.metrics.nursingAdded, 2);
+  assert.equal(batch.metrics.bothAdded, 2);
+  assert.equal(batch.metrics.otherAfter, 0);
+  assert.equal(batch.metrics.matchesReviewedSets, false);
+  const key = randomBytes(32).toString('hex');
+  const backup = openSnapshot(seal(snapshot(batch), key), key);
+  assert.deepEqual(backup.targets[1].original, existing.map(id));
+  assert.deepEqual(backup.targets[1].planned, [...existing, 'Skilled Nursing', 'Skilled'].map(id));
+  await execute(client, backup, run, metrics());
+  assert.deepEqual(writes, [1, 2]);
+  assert.equal((await prepare(client, 3)).targets.length, 0);
+});
+
+test('hold survives changed title, query and a fresh read between plan and apply', async () => {
+  const { client, records, writes } = board(1);
+  const batch = await prepare(client, 3);
+  records.set(1, { ...listing(1), url: 'https://www.ptcompactstates.com/jobs/new-title-7899e450/?ref=a' });
+  await assert.rejects(execute(client, snapshot(batch), run, metrics()), /changed/);
+  const report = await prepare(client, 3, true);
+  assert.equal(report.metrics.held, 1);
+  assert.equal(report.targets.length, 0);
+  assert.deepEqual(writes, []);
+});
+
+test('missing or duplicate native Skilled stops the scheduler', async () => {
+  const { client, writes } = board(1);
+  for (const list of [categories.filter(c => c.name !== 'Skilled'), [...categories, { id: 777, name: ' skilled ' }]]) {
+    await assert.rejects(prepare({ ...client, categories: async () => list }, 3), /catalog incomplete/);
+  }
+  assert.deepEqual(writes, []);
+});

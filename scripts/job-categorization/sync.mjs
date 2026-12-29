@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { heldListing } from './skilled.mjs';
 import { classify, practiceSettings } from './classifier.mjs';
 import { createClient, isId } from './client.mjs';
 import { signalSearchRefresh } from './search-refresh.mjs';
@@ -6,7 +7,7 @@ import { signalSearchRefresh } from './search-refresh.mjs';
 const fold = name => name.trim().toLowerCase().replace(/[\s-]+/g, ' ');
 const work = ['Travel', 'Per Diem', 'Temp to Perm', 'Permanent'];
 
-export const required = [...work, 'Skilled Nursing', 'Acute Care', 'Home Health', 'Outpatient', 'Rehab'];
+export const required = [...work, 'Skilled Nursing', 'Acute Care', 'Home Health', 'Outpatient', 'Rehab', 'Skilled'];
 
 export function isActive(job, now = Date.now()) {
   if (job.state !== 'published' || typeof job.published_at !== 'string' ||
@@ -27,7 +28,7 @@ export function catalog(categories) {
 }
 
 export function plan(job, index, settingsOnly = false) {
-  const { evidence, review, benefits } = classify(job);
+  const { evidence, review, benefits, skilled } = classify(job);
   let existing, ids;
   if (index) {
     if (!isId(job.id) || !Array.isArray(job.category_ids) || !Array.isArray(job.categories) ||
@@ -37,11 +38,20 @@ export function plan(job, index, settingsOnly = false) {
     }
     ids = [...new Set(job.category_ids)];
     existing = ids.map(id => index.ids.get(id));
-  } else existing = job.categories.map(c => c.name);
+  } else existing = (job.categories ?? []).map(c => c.name ?? c);
   const assigned = new Set(existing.map(fold));
   const additions = [];
+  const held = heldListing(job);
+  if (held) review.push('Manual hold pending listing review');
+  else if (skilled.status === 'review') review.push(`Specialty: ${skilled.reason}`);
+  if (!settingsOnly && skilled.status === 'candidate') {
+    evidence.push({ category: 'Skilled', ...skilled.evidence[0] });
+  }
+  const hasSetting = practiceSettings.some(name => assigned.has(fold(name)));
   for (const { category } of evidence) {
-    if (settingsOnly && (!practiceSettings.includes(category) || practiceSettings.some(name => assigned.has(fold(name))))) continue;
+    if (held || skilled.status === 'review') break;
+    if (category === 'Skilled Nursing' && hasSetting) continue;
+    if (settingsOnly && (!practiceSettings.includes(category) || hasSetting)) continue;
     if (assigned.has(fold(category))) continue;
     if (work.includes(category) && work.some(name => assigned.has(fold(name)))) {
       review.push(`Existing work category conflicts with ${category}`);
@@ -57,7 +67,7 @@ export function plan(job, index, settingsOnly = false) {
     }
     additions.push(category);
   }
-  return { id: job.id ?? null, title: job.title, url: index ? job.url : job.links?.self,
+  return { id: job.id ?? null, title: job.title, url: job.url ?? job.links?.self, held, skilled,
     existing, additions, evidence, benefits, review, category_ids: ids };
 }
 
@@ -100,6 +110,10 @@ export async function sync(client, { apply = false, jobId } = {}) {
   if (jobId !== undefined && jobs[0]?.id !== jobId) throw new Error('Unexpected job ID');
   const now = Date.now();
   const rows = jobs.filter(job => isActive(job, now)).map(job => plan(job, index));
+  // Never allow the direct CLI to bypass the scheduler's pre-write backup.
+  if (apply && rows.some(row => row.additions.some(name => ['Skilled', 'Skilled Nursing'].includes(name)))) {
+    throw new Error('Specialty additions require the encrypted scheduled workflow');
+  }
   const verified = [];
   try {
     for (const row of apply ? rows : []) {

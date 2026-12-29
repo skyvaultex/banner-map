@@ -6,7 +6,7 @@ import { prepare } from '../scripts/job-categorization/scheduled.mjs';
 import { optionsFor } from '../job-search.js';
 
 const categories = [...practiceSettings.map((name, i) => ({ id: 19899 + i, name })),
-  ...['PT', 'Travel', 'Per Diem', 'Permanent', 'Temp to Perm'].map((name, i) => ({ name, id: 10 + i }))];
+  ...['PT', 'Travel', 'Per Diem', 'Permanent', 'Temp to Perm', 'Skilled'].map((name, i) => ({ name, id: 10 + i }))];
 const job = { id: 1, state: 'published', published_at: '2025-01-01', expires_at: null, updated_at: 'initial',
   title: 'School-Based Physical Therapist - PRN', category_ids: [10], categories: ['PT'], imported: true };
 

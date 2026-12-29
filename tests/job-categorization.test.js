@@ -135,7 +135,7 @@ test('exclude inactive listings before planning and surface unresolved category 
   assert.deepEqual(result.rows.map(row => row.id), [42]);
   assert.equal(result.totals.excluded, 2);
   assert.equal(result.totals.proposed, 1);
-  assert.equal(Object.keys(result.requiredCategoryIds).length, 9);
+  assert.equal(Object.keys(result.requiredCategoryIds).length, 10);
   assert.equal(result.requiredCategoryIds.Outpatient, 12);
   assert.equal(result.requiredCategoryIds.Travel, null);
 });

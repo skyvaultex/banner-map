@@ -1,3 +1,4 @@
+import { assessSpecialty } from './skilled.mjs';
 import benefitEvidence from './benefits.cjs';
 // Category names are board labels, not employment arrangements such as fulltime.
 const types = new Map([
@@ -24,7 +25,6 @@ const additional = new Map([
 export const practiceSettings = [...settings.keys(), ...additional.keys()];
 const titleSettings = new Map([...additional, ['Home Health', /\bin home physical therap(?:ist|y)\b/gi]]);
 const fallback = new Map([
-  ['Skilled Nursing', /\bsnf \/ long term care setting\b/gi],
   ['Home Health', /\b(?:performing home health visits|as a home health physical therap(?:ist|y)|visits to patients['’] homes)\b/gi],
   ['Outpatient', /\b(?:performing outpatient visits|outpatient orthopedic center (?:is seeking|and be part)|clinic offers [^.;]{0,35}outpatient therapy space|outpatient physical therapy provider seeking|treatment of outpatients|treatments for inpatient and outpatient individuals|your work may include: ?outpatient pediatric rehabilitation)\b/gi],
     ['Acute Care', /\bacute \/ inpatient(?= \()/gi],
@@ -38,6 +38,43 @@ const across = /work across\b[^.;]*$/i;
 const role = /^(?:licensed |float |orthopedic )*(?:physical therap(?:ist|y)|pta?\b|therapist\b|assignment\b|position\b|role\b|job\b)/i;
 const context = /(?:setting|schedule|employment type|job type|position|specialty|department|location)\s*[:=]\s*$|\b(?:hiring|seeking|looking for|work(?:ing)? in|assigned to|join|for|at|in)(?: (?:an?|our|the))?(?: modern)?$/i;
 
+// A facility name alone can describe a former job, a referral partner, or an
+// employer's network. Require a direct link to this assignment or its duties.
+function nursingSite(before, after, source) {
+  const left = before.slice(-130).split(/[.!?;•]/).at(-1);
+  const right = after.slice(0, 100).split(/[.!?;•]/)[0];
+  const qualifiers = right.split(/(?:schedule|location|responsibilities|qualifications):|\b(?:responsibilities|qualifications)\b/i)[0];
+  if (/experience\b|background|knowledge|familiarity|preferred|regulations?|network|portfolio|referral/i.test(left) ||
+      /\b(?:previous|former|prior|history|training|excluding|without|must have worked|years? (?:of )?work|not|non|never)\b|\bno$/i.test(left) ||
+      /^(?:\(snf\)\s*)?(?:experience|preferred|background|regulations?|partners?|network|companies|providers?|agency|services?|care|to clients|and rehabilitative care|required|or\b)/i.test(right) ||
+      /\b(?:experience|preferred|background|regulations?)\b/i.test(qualifiers)) return false;
+  if (source === 'title') return true;
+  if (/^(?:is )?(?:hiring|seeking) (?:an? )?(?:licensed )?(?:physical therap|pta?\b)/i.test(right)) return true;
+
+  // Imported labels can run together, e.g. "FacilityLocation:".
+  if (/(?:setting|facility type)\s*[:=]\s*(?:(?:long term care|ltc)\s*\/\s*)?$/i.test(left)) return true;
+  if (/location:\s*[^:|]{1,45}$/i.test(left) && /^schedule:/i.test(right)) return true;
+  if (/setting:[^:]{0,65},$/i.test(left) && /^facility\s*location:/i.test(right)) return true;
+
+  // Sub-acute is a positive qualifier only for a stated placement or treatment duty.
+  if (/\bsub acute\s*\/\s*$/i.test(left)) {
+    const opening = /\b(?:position|opening|role|assignment) (?:is )?(?:now )?available in (?:our|a|the) sub acute\s*\/\s*$/i.test(left);
+    const duty = /\b(?:provide|deliver|perform) [^.;]{0,55}therapy services in (?:our|a|the) sub acute\s*\/\s*$/i.test(left);
+    return (opening && /^rehab(?:ilitation)? department\b/i.test(right)) || (duty && /^setting/i.test(right));
+  }
+  if (/\b(?:work|working) across\b[^.;]*$/i.test(left)) return true;
+  if (/\b(?:work(?:ing)?|assigned|position|role|job|opportunity|services|therapy|rehabilitation team|patients|residents) (?:in|at|to)(?: (?:a|the|our))?$/i.test(left)) return true;
+  if (/\b(?:assignments at|join our|in this)$/i.test(left)) return true;
+  if (/\b(?:work with|treat)$/i.test(left) && /^residents\b/i.test(right)) return true;
+  if (/\bin a long term care(?: \(ltc\))? and$/i.test(left) && /^(?:\(snf\) )?setting\b/i.test(right)) return true;
+  if (/\b(?:therapist|assistant|pta?)(?: \(pta?\))?(?: in house)?\s*[:|(/]*$/i.test(left)) return true;
+  if (/\bcontract at [^.;]{1,90}\($/i.test(left) && /^\)/.test(right)) return true;
+  if (/\b(?:schedule|shifts|weekends?|scheduling)\s*\|$/i.test(left) && /^(?:\(snf\)\s*)?(?:\([A-Z]+\)\s*)?is (?:seeking|looking|hiring)/i.test(right)) return true;
+  if (/\bour$/i.test(left) && /^rehab(?:ilitation)? team is (?:looking|hiring|seeking)/i.test(right)) return true;
+  if (/\bjoin our in house rehab(?:ilitation)? team[!.]\s*our$/i.test(before) && /^and (?:short term )?rehab(?:ilitation)? facility\b/i.test(right)) return true;
+  return /^\/ long term care setting\b/i.test(right);
+}
+
 function evidenceFor(name, pattern, text, source) {
   for (const match of text.matchAll(pattern)) {
     const before = text.slice(0, match.index).trimEnd();
@@ -45,6 +82,13 @@ function evidenceFor(name, pattern, text, source) {
     if (source === 'employment label' && !/\b(?:employment|job|position) type\s*[:=]$/i.test(before)) continue;
     const left = before.slice(-65).split(/[.!?;]/).at(-1);
     const right = after.slice(0, 65);
+    // Don't let filtering one site in a network list promote another to sole setting.
+    if (settings.has(name) && /\b(?:our reach spans|our network includes|multiple settings nationwide:)/i.test(before.slice(-180).split(/[.!?;]/).at(-1))) continue;
+    if (name === 'Skilled Nursing') {
+      if (!nursingSite(before, after, source)) continue;
+      return { category: name, source, match: match[0],
+        context: `${before.slice(-85)} ${match[0]} ${after.slice(0, 45)}`.trim() };
+    }
     if (/\b(?:not|no|non|without|excluding|post|sub|former|previous|prior|experience|benefits?|reimbursement|willingness to|ability to)\b/i.test(left) ||
         /^(?:experience|preferred|required|benefits?|reimbursement|stipend|expenses|insurance|allowance|bonus|options?|as needed|alternative|available|opportunities|nursing agency|agency|network)\b/i.test(right)) continue;
     if (name === 'Acute Care' && /\blong term$/i.test(before)) continue;
@@ -76,18 +120,21 @@ function evidenceFor(name, pattern, text, source) {
 }
 
 export function classify(job) {
-  let title = clean(job.title);
+  let specialtyTitle = typeof job.title === 'string' ? job.title : '';
+  let title = clean(specialtyTitle);
   let description = clean(job.plain_description ?? job.description?.plain);
   const company = clean(job.company_name ?? job.company?.name);
   if (company.length > 2) {
     const brand = new RegExp(RegExp.escape(company), 'gi');
     description = description.replaceAll(brand, ' ');
     title = title.replaceAll(brand, ' ').trim();
+    specialtyTitle = specialtyTitle.replaceAll(brand, ' ').trim();
   }
   description = description.replace(/company\/brand:.*?(?=location:|compensation:|schedule:|$)/gi, ' ')
     .replace(/physical rehabilitation network\s*\(prn\)|\(prn\) and its family of brands/gi, ' ');
   const evidence = [], review = [];
   const existing = (job.categories ?? []).map(c => typeof c === 'string' ? c : c.name);
+  const facility = clean(job.facilityType);
   for (const [group, rules] of [['work', types], ['setting', settings]]) {
     const find = (text, source) => [...rules].map(([name, pattern]) => evidenceFor(name, pattern, text, source)).filter(Boolean);
     const hits = find(title, 'title');
@@ -103,6 +150,10 @@ export function classify(job) {
         }
         hits.splice(0, hits.length, ...labels);
       }
+    }
+    if (group === 'setting' && /^(?:skilled nursing facility|snf)$/i.test(facility) &&
+        !hits.some(hit => hit.category === 'Skilled Nursing')) {
+      hits.push({ category: 'Skilled Nursing', source: 'facilityType', match: facility, context: facility });
     }
     // HTML imports sometimes join a field value directly to the next label.
     if (group === 'setting') description = description
@@ -152,10 +203,15 @@ export function classify(job) {
     }
     if (!hits.length) {
       if (!existing.some(name => group === 'setting' ? practiceSettings.includes(name) : rules.has(name))) review.push(`${group}: insufficient evidence`);
-    } else if (hits.length > 1 && (group === 'work' || hits.some(h => h.source === 'description' && !/work across/i.test(h.context)))) {
+    } else if (hits.length > 1 && (group === 'work' || hits.some(h => h.source === 'facilityType') || hits.some(h => h.source === 'description' && !/work across/i.test(h.context)))) {
       review.push(`${group}: conflicting ${hits.map(h => h.category).join(' / ')}`);
     } else evidence.push(...hits);
   }
   // Benefits expire with the offer; never persist them as additive category IDs.
-  return { evidence, review, benefits: benefitEvidence(job) };
+  // Evaluate specialty independently of the mutually exclusive work types.
+  const nursing = evidence.find(hit => hit.category === 'Skilled Nursing');
+  const conflict = review.some(reason => reason.startsWith('setting: conflicting')) ||
+    (nursing && !existing.includes('Skilled Nursing') && existing.some(name => practiceSettings.includes(name)));
+  const skilled = assessSpecialty({ job, title: specialtyTitle, description, existing, nursing, conflict });
+  return { evidence, review, benefits: benefitEvidence(job), skilled };
 }

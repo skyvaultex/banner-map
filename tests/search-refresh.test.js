@@ -7,7 +7,7 @@ import { audit, migrate } from '../scripts/job-categorization/settings-backfill.
 import { signalSearchRefresh } from '../scripts/job-categorization/search-refresh.mjs';
 
 const categories = [...practiceSettings.map((name, i) => ({ name, id: 19899 + i })),
-  ...['PT', 'Travel', 'Per Diem', 'Permanent', 'Temp to Perm'].map((name, i) => ({ name, id: 10 + i }))];
+  ...['PT', 'Travel', 'Per Diem', 'Permanent', 'Temp to Perm', 'Skilled'].map((name, i) => ({ name, id: 10 + i }))];
 
 function fixture(t) {
   const original = process.env.SEARCH_SIGNAL_SECRET;
