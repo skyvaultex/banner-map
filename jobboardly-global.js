@@ -489,6 +489,17 @@
       fixStateSearch();
       enhanceSearch();
       fixSearchLinks();
+      for (const link of document.querySelectorAll('main a[href*="/map"]')) {
+        if (link.origin === location.origin && /^\/map\/?$/.test(link.pathname)) {
+          link.pathname = "/compact-state-map";
+        }
+      }
+      const fees = document.querySelector('.pcs-compact-guide .cg-table-scroll:not([tabindex])');
+      if (fees) {
+        fees.tabIndex = 0;
+        fees.setAttribute('role', 'region');
+        fees.setAttribute('aria-label', 'Compact privilege fees by state');
+      }
       enhanceAlerts();
       for (const link of document.querySelectorAll('a[href*="category_id"]')) {
         if (!(link instanceof HTMLAnchorElement)) continue;

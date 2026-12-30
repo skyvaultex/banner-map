@@ -68,4 +68,7 @@
   [data-ptc-job-search][data-ready] .ptc-fields { margin-top: 1rem; }
   [data-ptc-job-search][data-ready] label { min-height: 44px; }
   [data-ptc-job-search][data-ready] form button { flex: 1; }
+  [data-ptc-job-search][data-ready] nav:not(:empty) { display: grid; grid-template-columns: 1fr auto 1fr; }
+  [data-ptc-job-search][data-ready] nav :is(span, button[aria-label]:not([aria-current])) { display: none; }
+  [data-ptc-job-search][data-ready] nav button { padding-inline: .25rem; min-width: 44px; font-size: 14px; }
 }

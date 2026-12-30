@@ -1,13 +1,49 @@
-/* Keep the board's navy question text and override late-loaded guide styles. */
-.pcs-state-page .faq-container details,
-.pcs-compact-guide .cg-faq details {
-  background: var(--gold-soft, #fff8e6) !important;
-  border-left-color: var(--pcs-gold, #f0c14b) !important;
+/* Keep answers on the light panel; yellow needs a dark question background. */
+#main-content .pcs-state-page .faq-container details > summary,
+#main-content .pcs-compact-guide .cg-faq details > summary,
+#main-content .ptc-tb-faq #ptc-tb-faq-title,
+#main-content .ptc-tb-faq summary {
+  background: #17316c !important;
+  color: #f0c14b !important;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
 }
 
-.pcs-state-page .faq-container summary::marker,
-.pcs-compact-guide .cg-faq summary::marker {
-  color: var(--pcs-gold, #eab828);
+#section-78084 [data-subscribers-target="options"][aria-hidden="true"] {
+  visibility: hidden;
+}
+
+.cg-table-scroll:focus-visible {
+  outline: 3px solid #17316c;
+  outline-offset: 2px;
+}
+
+#main-content :is(.pcs-state-page .faq-container, .pcs-compact-guide .cg-faq) details {
+  margin: 0 0 0.75rem;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0.5rem !important;
+  background: #fffaf0 !important;
+}
+
+#main-content :is(.pcs-state-page .faq-container, .pcs-compact-guide .cg-faq) details[open] > summary {
+  margin-bottom: 0;
+  border-radius: 0.5rem 0.5rem 0 0;
+}
+
+#main-content :is(.pcs-state-page .faq-container, .pcs-compact-guide .cg-faq) summary::marker {
+  color: #f0c14b;
+}
+
+#main-content :is(.pcs-state-page .faq-container, .pcs-compact-guide .cg-faq) summary:focus-visible {
+  outline: 3px solid #17316c;
+  outline-offset: 2px;
+}
+
+#main-content :is(.pcs-state-page .faq-container, .pcs-compact-guide .cg-faq) details > p {
+  margin: 0;
+  padding: 0.8rem 0.9rem;
 }
 
 /* JobBoardly renders the title outside the full-width map section. */
