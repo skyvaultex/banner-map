@@ -479,7 +479,7 @@ test('part-time and benefit search combine with existing facets without changing
   assert.ok(matches(job, { ...filters, benefit: ['Student Loan Assistance', 'Relocation Assistance'] }));
   assert.ok(!matches(normalize({ ...row, title: 'Not part time', arrangement: 'fulltime' }), { work: ['Part Time'] }));
   assert.ok(matches(normalize({ ...row, categories: [{name:'Part-Time'}] }), { work: ['Part Time'] }));
-  assert.ok(options.work.includes('Permanent') && !options.work.includes('Temp to Perm'));
+  assert.ok(options.work.includes('Permanent') && options.work.includes('Temp to Perm'));
 });
 
 test('native benefits union with cached detections only under Other Considerations', () => {
@@ -524,13 +524,13 @@ test('assigned facets coexist with native work and do not imply a practice setti
   for (const value of ['Full Time', 'Contract']) assert.ok(matches(job, { work: [value] }));
   assert.ok(matches(job, { work: ['Skilled'], setting: ['Other'] }));
   assert.ok(job.categories.includes('Temp to Perm'));
-  assert.deepEqual(readFilters(base + '?work=Temp+to+Perm', options).work, []);
+  assert.deepEqual(readFilters(base + '?work=Temp+to+Perm', options).work, ['Temp to Perm']);
   const nursing = normalize({ ...row, categories: ['Skilled Nursing'], description: { plain: 'Skilled therapist' } });
   assert.ok(!matches(nursing, { work: ['Skilled'] }));
 });
 
 test('Skilled coexists with each work arrangement and Skilled Nursing', () => {
-  for (const value of ['Full Time', 'Part Time', 'Contract', 'Travel', 'Per Diem', 'Permanent']) {
+  for (const value of ['Full Time', 'Part Time', 'Contract', 'Travel', 'Per Diem', 'Permanent', 'Temp to Perm']) {
     const job = normalize({ ...row, categories: [value, 'Skilled', 'Skilled Nursing'] });
     assert.ok(matches(job, { work: [value] }));
     assert.ok(matches(job, { work: ['Skilled'], setting: ['Skilled Nursing'] }));

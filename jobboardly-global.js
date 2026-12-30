@@ -68,7 +68,7 @@
     ['19975', 'Relocation Assistance'],
     ['19976', 'Sign-On Bonuses']
   ]);
-  function benefitDestination(href) {
+  function benefitDestination(href, keepPath = false) {
     if (!URL.canParse(href)) return;
     const url = new URL(href);
     if (url.origin !== location.origin || !/^\/jobs\/?$/.test(url.pathname)) return;
@@ -85,15 +85,147 @@
       const name = nativeBenefits.get(id);
       if (!params.getAll('benefit').includes(name)) params.append('benefit', name);
     }
-    url.pathname = '/custom-job-search';
+    if (!keepPath) url.pathname = '/custom-job-search';
     return url.href;
   }
-  function routeBenefitPage() {
-    const destination = benefitDestination(location.href);
-    if (destination) location.replace(destination);
+  // Only paths with exact full-inventory URL parity are eligible. No /s/* wildcard:
+  // PT is a profession, DC is ambiguous, and licensing guides share this prefix.
+  const searchRoutes = new Map([
+    ['/jobs', {}],
+    ...'AK AL AR AZ CT DE GA HI IL IA KS KY LA ME MD MS MT NE NV NH NJ NM NC ND OH OK OR RI SC SD TN TX UT VT WA WV WI WY'.split(' ')
+      .map(code => [`/s/${code.toLowerCase()}`, { state: code }]),
+    ['/s/pt', { profession: 'PT' }],
+    ['/s/pta', { profession: 'PTA' }],
+    ['/s/travel', { work: 'Travel' }],
+    ['/s/per-diem', { work: 'Per Diem' }],
+    ['/s/temp-to-perm', { work: 'Temp to Perm' }],
+    ['/s/permanent', { work: 'Permanent' }],
+    ['/s/skilled-nursing', { setting: 'Skilled Nursing' }],
+    ['/s/acute-care', { setting: 'Acute Care' }],
+    ['/s/home-health', { setting: 'Home Health' }],
+    ['/s/outpatient', { setting: 'Outpatient' }],
+    ['/s/rehab', { setting: 'Rehab' }]
+  ]);
+  const attempted = new WeakSet();
+  let enhancement;
+
+  function enhanceSearch() {
+    const path = location.pathname.replace(/\/$/, '');
+    const context = searchRoutes.get(path);
+    if (!context || document.documentElement.hasAttribute('data-turbo-preview')) return;
+    const panel = document.querySelector('main .boards-jobs-filters');
+    if (!panel || attempted.has(panel) || document.querySelector('.pcs-state-page, [data-ptc-job-search]')) return;
+    const filterUrl = () => {
+      const url = new URL(benefitDestination(location.href, true) || location.href);
+      const ids = [...url.searchParams.getAll('category_id'), ...url.searchParams.getAll('category_id[]')];
+      if (path === '/jobs' && ids.length === 1 && ids[0] === '19897' && !url.searchParams.has('work')) {
+        url.searchParams.delete('category_id');
+        url.searchParams.delete('category_id[]');
+        url.searchParams.set('work', searchRoutes.get('/s/temp-to-perm').work);
+      }
+      return url.href;
+    };
+    const initial = new URL(location.href).searchParams;
+    const params = new URL(filterUrl()).searchParams;
+    // Native page numbers refer to groups of 50, not the custom groups of 10.
+    for (const key of params.keys()) {
+      if (!/^(q|state|profession|work|setting|compact|benefit|proficiency|ptc_page|ref|utm_.*|gclid|fbclid)$/.test(key)) return;
+      if (key in context && params.getAll(key).some(value => value !== context[key])) return;
+    }
+    if (['state', 'q', 'ptc_page', 'compact'].some(key => params.getAll(key).length > 1) ||
+        (params.has('ptc_page') && !/^[1-9]\d*$/.test(params.get('ptc_page'))) ||
+        (context.work && params.has('proficiency'))) return;
+    const board = path === '/jobs';
+    const column = panel.closest('.col-span-3');
+    const content = column?.parentElement.querySelector(':scope > .col-span-9');
+    const grid = panel.closest('#section-76329 .job-board-main-grid');
+    const results = board ? grid : content?.querySelector(':scope > div:not(.rich-text)');
+    if (!results || (!board && !content.querySelector(':scope > .rich-text'))) return;
+    const links = [...results.querySelectorAll('a[href]')].filter(a => a.origin === location.origin);
+    const members = new Set(links.filter(a => /^\/jobs\/[^/]+$/.test(a.pathname) && a.pathname !== '/jobs/new').map(a => a.pathname));
+    if (!members.size || results.contains(document.activeElement) || panel.contains(document.activeElement)) return;
+    const edited = input => ['checkbox', 'radio'].includes(input.type)
+      ? input.checked !== input.defaultChecked : input.value !== input.defaultValue;
+    if ([...panel.querySelectorAll('input:not([type=submit])')].some(edited)) return;
+    attempted.add(panel);
+    const more = links.some(a => a.pathname.replace(/\/$/, '') === path && new URL(a.href).searchParams.has('page'));
+    const targets = board ? [grid] : [column, results];
+    const counts = grid?.previousElementSibling;
+    if (board && counts?.matches('div.flex') && !counts.querySelector('h1')) targets.push(counts);
+    const root = document.createElement('div');
+    root.dataset.ptcJobSearch = '';
+    root.style.display = 'none';
+    const previousColumn = content?.style.gridColumn;
+    const display = targets.map(el => [el, el.style.display, el.style.getPropertyPriority('display')]);
+    const asyncForm = panel.querySelector('form[data-controller~="job-filters"][data-job-filters-async-value="true"]');
+    const controllers = asyncForm?.getAttribute('data-controller');
+    root.dataset.turbo = 'false';
+    const loader = document.createElement('script');
+    const controller = new AbortController();
+    const { signal } = controller;
+    const token = crypto.randomUUID();
+    const stop = () => {
+      if (signal.aborted) return;
+      controller.abort();
+      if (session.active) {
+        for (const [el, value, priority] of display) el.style.setProperty('display', value, priority);
+        if (content) content.style.gridColumn = previousColumn;
+        if (asyncForm) asyncForm.setAttribute('data-controller', controllers);
+        const q = panel.querySelector('input[name=q]');
+        if (q) q.value = new URL(location.href).searchParams.get('q') || '';
+      }
+      root.remove();
+      loader.remove();
+      if (enhancement === session) enhancement = null;
+    };
+    const session = {
+      context, members, more, path, token, signal, stop, filterUrl,
+      // A native category query already narrowed the server-rendered set.
+      nativeCategory: board && (initial.has('category_id') || initial.has('category_id[]')) ? filterUrl() : null,
+      place: panel.querySelector('input[name=place]')?.defaultValue,
+      ready() {
+        if (session.active) return;
+        if (signal.aborted || !root.isConnected || !panel.isConnected || location.pathname.replace(/\/$/, '') !== path ||
+            panel.contains(document.activeElement) || results.contains(document.activeElement)) return stop();
+        session.active = true;
+        // Turbo and the native async form may already have registered popstate
+        // handlers before this module loads. Neither owns our local pagination.
+        const { turbo, ...state } = history.state || {};
+        history.replaceState({ ...state, ptcSearch: token }, '', location.href);
+        if (asyncForm) {
+          const other = controllers.split(/\s+/).filter(c => c !== 'job-filters');
+          asyncForm.setAttribute('data-controller', other.join(' '));
+        }
+        for (const el of targets) el.style.setProperty('display', 'none', 'important');
+        if (content) content.style.gridColumn = '1 / -1';
+        root.style.removeProperty('display');
+      }
+    };
+    enhancement = root.ptcSession = session;
+    for (const event of ['input', 'submit', 'change', 'pointerdown']) {
+      panel.addEventListener(event, stop, { signal, once: true });
+    }
+    results.before(root);
+    loader.src = bannerOrigin + '/jobboardly-job-search-loader.js';
+    loader.ptcRoot = root;
+    loader.onerror = stop;
+    document.head.append(loader);
   }
-  document.addEventListener('turbo:load', routeBenefitPage);
-  routeBenefitPage();
+
+  // Handle only entries created by this live search, never another Turbo page.
+  window.addEventListener('popstate', event => {
+    if (!event.state?.ptcSearch) return;
+    if (enhancement?.active && event.state.ptcSearch === enhancement.token &&
+        location.pathname.replace(/\/$/, '') === enhancement.path) {
+      enhancement.restore();
+    } else {
+      // A different document (e.g. Back from a Turbo visit) needs the server page.
+      location.reload();
+    }
+  }, true);
+  for (const type of ['turbo:before-cache', 'turbo:before-render']) {
+    document.addEventListener(type, () => enhancement?.stop());
+  }
 
   function fixStateSearch() {
     const guide = document.querySelector('.pcs-state-page[data-state]');
@@ -353,6 +485,7 @@
       fixLayout();
       fixHeader();
       fixStateSearch();
+      enhanceSearch();
       fixSearchLinks();
       enhanceAlerts();
       for (const link of document.querySelectorAll('a[href*="category_id"]')) {

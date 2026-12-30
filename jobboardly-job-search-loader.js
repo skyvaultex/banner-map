@@ -1,6 +1,9 @@
 (() => {
-  if (!/^\/(?:s\/)?custom-job-search\/?$/.test(location.pathname)) return;
-  const mount = document.querySelector('[data-ptc-job-search]');
+  const target = document.currentScript.ptcRoot;
+  if (!target && !/^\/(?:s\/)?custom-job-search\/?$/.test(location.pathname)) return;
+  const mount = target || document.querySelector('[data-ptc-job-search]');
+  const session = target?.ptcSession;
+  if (target && (!session || session.signal.aborted || !target.isConnected)) return;
   if (!mount || mount.dataset.loading || mount.dataset.ready) return;
   const base = document.currentScript.src;
   mount.dataset.loading = 'true';
@@ -19,11 +22,23 @@
   css.href = new URL('job-search.css', base);
   const script = document.createElement('script');
   script.src = new URL('job-search.js', base);
+  script.ptcRoot = target;
   script.onerror = () => {
+    session?.stop();
     delete mount.dataset.loading;
     delete mount.ptcFeed;
     css.remove();
     script.remove();
   };
-  document.head.append(css, script);
+  if (!session) return document.head.append(css, script);
+  // No unstyled handoff: a failed stylesheet leaves the native form usable.
+  session.signal.addEventListener('abort', () => {
+    css.remove();
+    script.remove();
+  }, { once: true });
+  css.onerror = session.stop;
+  css.onload = () => {
+    if (!session.signal.aborted) document.head.append(script);
+  };
+  document.head.append(css);
 })();

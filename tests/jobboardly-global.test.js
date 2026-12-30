@@ -144,7 +144,7 @@ test('native benefit links preserve custom filters and leave unrelated native se
     history.pushState({}, '', '/jobs?category_id=19976');
     document.dispatchEvent(new Event('turbo:load'));
   });
-  await page.waitForURL(origin + '/custom-job-search?benefit=Sign-On+Bonuses', { timeout: 3000 });
+  assert.equal(page.url(), origin + '/jobs?category_id=19976');
 });
 
 test('state resource links recover the guide state without changing Compact-only or unrelated links', { skip: !process.env.PTC_BROWSER }, async t => {

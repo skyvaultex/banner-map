@@ -11,7 +11,7 @@
   const groups = { profession: 'Profession', work: 'Work arrangement', setting: 'Practice setting', benefit: 'Other Considerations' };
   const benefit = ['Student Loan Assistance', 'Relocation Assistance', 'Sign-On Bonuses', 'New Grad'];
   const legacyLoan = 'Student Loan Forgiveness';
-  const work = ['Travel', 'Per Diem', 'Full Time', 'Part Time', 'Contract', 'Permanent', 'Skilled'];
+  const work = ['Travel', 'Per Diem', 'Full Time', 'Part Time', 'Contract', 'Permanent', 'Temp to Perm', 'Skilled'];
   const nativeWork = new Map([['fulltime', 'Full Time'], ['parttime', 'Part Time'], ['contract', 'Contract']]);
   const setting = ['Skilled Nursing', 'Acute Care', 'Home Health', 'Outpatient', 'Rehab',
     'Inpatient', 'Senior Living', 'School-Based', 'Other'];
@@ -201,11 +201,15 @@
 
   const feed = /^(www\.)?ptcompactstates\.com$/.test(location.hostname)
     ? `${location.origin}/jobs.json` : `${native}.json`;
-  const root = document.querySelector('[data-ptc-job-search]');
-  if (!root || root.dataset.ready) return;
+  const root = document.currentScript?.ptcRoot || document.querySelector('[data-ptc-job-search]');
+  const session = root?.ptcSession;
+  if (!root || root.dataset.ready || session?.signal.aborted) return;
+  const context = session?.context || {};
+  const [locked] = Object.keys(context);
+  const listeners = session ? { signal: session.signal } : undefined;
   root.dataset.ready = 'true';
   root.innerHTML = `
-    <header><h1>Find PT &amp; PTA jobs</h1>
+    <header>${session ? '' : '<h1>Find PT &amp; PTA jobs</h1>'}
       <form role="search"><input type="search" aria-label="Keywords" placeholder="Job title, company or keyword"><button>Search</button></form>
     </header>
     <div class="ptc-layout">
@@ -234,7 +238,7 @@
   const input = find('input');
   const wide = matchMedia('(min-width: 761px)');
   const layout = () => { find('details').open = wide.matches; };
-  wide.addEventListener('change', layout);
+  wide.addEventListener('change', layout, listeners);
   layout();
   let jobs, options, filters, placementTimer;
   const cached = root.dataset.cache === '1';
@@ -306,12 +310,18 @@
 
   const browse = find('.ptc-native');
   function updateBrowseLink(state, destination = '/custom-job-search') {
+    if (session) {
+      browse.href = writeFilters(session.filterUrl(), { ...readFilters(native, options), ptc_page: null });
+      browse.textContent = 'Reset search';
+      return;
+    }
     // Clear narrower filters without dropping the state. Retain the native fallback on failure.
     browse.href = state ? `/custom-job-search?state=${state}` : destination;
     browse.textContent = state ? `Browse all jobs in ${states.get(state)}` : 'Browse all jobs on PTCompactStates.com';
   }
 
   function unavailable() {
+    if (session) return session.stop();
     updateBrowseLink('', native);
     clearTimeout(placementTimer);
     generation++;
@@ -340,7 +350,25 @@
     }
   }
 
+  function reconciled(source) {
+    // The complete route was audited before release. Check every server-rendered
+    // card again; only an unpaginated native list proves reverse membership too.
+    if (context.state && session.place !== `${states.get(context.state)}, United States`) return false;
+    const now = Date.now();
+    const urls = new Set();
+    const categoryFilters = session.nativeCategory ? readFilters(session.nativeCategory, optionsFor(source.jobs)) : null;
+    for (const job of source.jobs) {
+      if (job.expires <= now || job.published > now) continue;
+      if (locked === 'state' ? job.state !== context.state : locked && !hasCategory(job, locked, context[locked])) continue;
+      if (categoryFilters && !matches(job, { work: categoryFilters.work, benefit: categoryFilters.benefit })) continue;
+      urls.add(new URL(job.url).pathname);
+    }
+    const { members, more } = session;
+    return (more ? urls.size > members.size : urls.size === members.size) && [...members].every(url => urls.has(url));
+  }
+
   function install(source) {
+    if (session && (session.signal.aborted || !reconciled(source))) return session.stop();
     snapshot = source;
     jobs = source.jobs;
     options = optionsFor(jobs);
@@ -388,6 +416,7 @@
     const select = add(label, 'select', '');
     select.add(new Option('All locations', ''));
     for (const [code, name] of states) select.add(new Option(name, code));
+    select.disabled = locked === 'state';
     select.onchange = () => update({ state: select.value });
     checkbox(fields, 'compact', 'Compact Jobs Only');
     add(fields, 'small', 'Locations issuing Compact privileges. Individual eligibility varies.');
@@ -398,6 +427,8 @@
     }
   }
   function render(method) {
+    if (session?.signal.aborted) return;
+    if (locked) filters[locked] = locked === 'state' ? context.state : [context[locked]];
     const now = Date.now();
     clearTimeout(placementTimer);
     let nextExpiry = Infinity;
@@ -435,21 +466,34 @@
     }
     const { page, pages, items } = paginate(results, filters.page);
     if (!pending) filters.page = page;
-    const url = writeFilters(location.href, filters);
-    if (url !== location.href) history[method](history.state, '', url);
+    if (!session || session.active) {
+      const output = { ...filters };
+      if (session) {
+        delete output[locked];
+        // Keep JobBoardly's server-side pagination independent of our page size.
+        output.ptc_page = page === 1 ? null : page;
+        delete output.page;
+      }
+      const url = writeFilters(session?.filterUrl() || location.href, output);
+      if (url !== location.href) history[method](history.state, '', url);
+    }
     input.value = filters.q;
     find('select').value = filters.state;
     updateBrowseLink(filters.state);
     chips.replaceChildren();
     const chip = (value, patch) => button(chips, `${value} ×`, () => update(patch, true)).setAttribute('aria-label', `Remove ${value}`);
     if (filters.q) chip(filters.q, { q: '' });
-    if (filters.state) chip(states.get(filters.state), { state: '' });
+    if (locked !== 'state' && filters.state) chip(states.get(filters.state), { state: '' });
     const facets = new Map();
     for (const box of fields.querySelectorAll('input')) {
       const { key } = box.dataset;
       const value = box.value;
       const compact = key === 'compact';
       box.checked = compact ? filters.compact : filters[key].includes(value);
+      if (key === locked) {
+        box.disabled = true;
+        continue;
+      }
       if (box.checked) chip(value, { [key]: compact ? false : filters[key].filter(v => v !== value) });
       if (!compact) {
         if (pending) {
@@ -520,6 +564,7 @@
       }
       go('Next', page + 1).disabled = page === pages;
     }
+    session?.ready();
   }
   function refreshTime() {
     if (!root.isConnected || !jobs) return;
@@ -528,20 +573,38 @@
     if (cached) input.value = draft;
   }
   function restore() {
-    if (!jobs) return;
-    filters = readFilters(location.href, options);
+    if (!jobs || !root.isConnected) return;
+    const url = new URL(session?.filterUrl() || location.href);
+    if (session) {
+      const params = url.searchParams;
+      if (params.has('ptc_page')) params.set('page', params.get('ptc_page'));
+      for (const key of Object.keys(groups)) {
+        if (params.getAll(key).some(value => !options[key].includes(value) &&
+          !(key === 'benefit' && value === legacyLoan) && !(key === 'setting' && value === 'Unspecified'))) return session.stop();
+      }
+      if ((params.has('state') && !states.has(params.get('state'))) ||
+          (params.has('compact') && params.get('compact') !== '1') ||
+          (params.has('proficiency') && params.get('proficiency') !== 'Skilled')) return session.stop();
+    }
+    filters = readFilters(url, options);
     render('replaceState');
   }
   find('form').onsubmit = event => {
     event.preventDefault();
     if (jobs) update({ q: input.value.trim() }, true);
   };
-  window.addEventListener('popstate', restore);
+  if (session) {
+    session.restore = restore;
+    session.signal.addEventListener('abort', () => {
+      generation++;
+      clearTimeout(placementTimer);
+    }, { once: true });
+  } else window.addEventListener('popstate', restore);
   if (cached) {
     // Background tabs can suspend timers past publication and freshness deadlines.
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) refreshTime();
-    });
+    }, listeners);
   }
   async function load() {
     clearTimeout(placementTimer);
