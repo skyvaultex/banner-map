@@ -110,6 +110,8 @@
   let enhancement;
 
   function enhanceSearch() {
+    // DOMContentLoaded schedules another refresh once all native links and pagination are parsed.
+    if (document.readyState === 'loading') return;
     const path = location.pathname.replace(/\/$/, '');
     const context = searchRoutes.get(path);
     if (!context || document.documentElement.hasAttribute('data-turbo-preview')) return;

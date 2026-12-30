@@ -53,7 +53,7 @@ test('native job search enhancement', { skip: !process.env.PTC_BROWSER }, async 
   const browser = await chromium.launch({ executablePath: process.env.PTC_BROWSER });
   t.after(() => browser.close());
 
-  async function open(t, route, { fail, members = route === jobs ? rows : route === setting ? nursing : ct } = {}) {
+  async function open(t, route, { fail, slowParse, members = route === jobs ? rows : route === setting ? nursing : ct } = {}) {
     const page = await browser.newPage({ serviceWorkers: 'block' });
     const pathname = route.split('?')[0];
     t.after(() => page.close());
@@ -65,10 +65,21 @@ test('native job search enhancement', { skip: !process.env.PTC_BROWSER }, async 
       [`${backend}/api/search-index?id=${inventory}`, rows.map(row => ({ ...row, benefits: [] }))],
       [`${backend}/api/search-index?id=${keywords}`, rows.map(() => '')]
     ]);
-    await page.context().route('**/*', request => {
+    await page.context().route('**/*', async request => {
       const url = new URL(request.request().url());
       const name = url.pathname.slice(1);
-      if (url.href === origin + route) return request.fulfill({ contentType: 'text/html; charset=utf-8', body: markup(pathname, members) });
+      if (url.href === origin + route) {
+        let body = markup(pathname, members);
+        if (slowParse) {
+          const script = body.slice(body.lastIndexOf('<script'));
+          body = body.replace(script, '').replace('</a>', '</a>' + script + '<script src="/parser-pause.js"></script>');
+        }
+        return request.fulfill({ contentType: 'text/html; charset=utf-8', body });
+      }
+      if (name === 'parser-pause.js') {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        return request.fulfill({ contentType: 'text/javascript', body: '' });
+      }
       if (url.href === `${backend}/contact-forms.js`) return request.fulfill({ contentType: 'text/javascript', body: '' });
       if (url.origin === assets) {
         const kind = /^job-search\.[a-f0-9]{20}\.(js|css)$/.exec(name)?.[1];
@@ -103,6 +114,11 @@ test('native job search enhancement', { skip: !process.env.PTC_BROWSER }, async 
     }
     return { page, calls, search, titles, fallback };
   }
+
+  await t.test('waits for the complete native list before reconciliation', async t => {
+    const { search } = await open(t, setting, { slowParse: true });
+    assert.equal(await search.locator('h3:visible').count(), 2);
+  });
 
   await t.test('/jobs: paid order and pagination history', async t => {
     const { page, calls, search, titles } = await open(t, jobs);
